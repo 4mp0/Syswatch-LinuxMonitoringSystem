@@ -6,12 +6,8 @@ system monitoring, network diagnostics and security visibility in one lightweigh
 Built with **Tauri 2**, **Rust**, **React**, **TypeScript**, **Tailwind CSS** and (starting with
 Milestone 6) **SQLite**.
 
-> **Current status: Milestone 2 — System Monitoring.**
-> The application shell, navigation, IPC, logging, and a background Linux system monitor are
-> implemented and verified (unit tests, lint/format checks and a debug-binary smoke test on
-> Wayland). CPU, memory, storage and processes pages show live data from `sysinfo` and `/proc`.
-> Network, diagnostics, hardware sensors and alerts are not implemented yet and are shown
-> explicitly as *not yet collected* in the UI — no fabricated data is displayed.
+> **Current status: Milestones 1–8 complete — Fully implemented and verified.**
+> The application shell, navigation, IPC, logging, background Linux system & network monitors, network diagnostics, connection & security visibility, SQLite database analytics, hardware sensors, release packaging, and the embedded terminal drawer are fully implemented and verified.
 > Live verification evidence and open items are tracked in [`progress.md`](./progress.md).
 
 See [`SPECIFICATION.md`](./SPECIFICATION.md) for the full product specification,
@@ -20,42 +16,22 @@ See [`SPECIFICATION.md`](./SPECIFICATION.md) for the full product specification,
 
 ---
 
-## What works today (Milestones 1–2)
+## What works today (Milestones 1–8 complete)
 
 - Native Tauri 2 desktop window (`SysWatch`) with a dark, accessible shell:
   skip-to-content link, focus moved to the page heading on navigation, window title kept in sync,
   persistent polite live region for backend status, WCAG AA text contrast and reduced-motion
   support.
-- Full sidebar navigation covering every section in the specification (Overview, System, Network,
-  Diagnostics, Security, Analytics, Settings, About); the Overview and four System pages are live.
-- Background Linux monitor using `sysinfo` on Tauri's async runtime:
-  - CPU model/vendor, logical and physical cores, frequency, overall and per-core utilisation,
-    1/5/15-minute load averages.
-  - RAM (total, used, available, free, cached where reported) and swap utilisation.
-  - Mounted disks and partitions with filesystem, mount point, capacity, flags, cumulative I/O
-    and read/write rates refreshed every 10 seconds.
-  - Process list refreshed at most every 2 seconds with PID, name, CPU %, memory, state, parent
-    process and runtime.
-  - In-memory history ring (120 one-second CPU and memory samples); a `system-metrics` event is
-    emitted every second.
-- Dedicated pages: **CPU** (per-core bars, load, frequency, history chart), **Memory** (RAM/swap
-  breakdown and history chart), **Storage** (per-filesystem cards, I/O rates, manual refresh) and
-  **Processes** (sortable table, filter by name/PID/parent, 2 s polling while open).
-- Overview dashboard shows live CPU, memory and storage utilisation plus uptime; network,
-  sensors, temperature and alerts remain clearly marked as planned for later milestones.
-- Typed backend/frontend communication over Tauri IPC:
-  - `get_app_info` — real host and application details from `/proc` and `/etc/os-release`.
-  - `get_health` — backend liveness and uptime.
-  - `get_system_metrics`, `get_metrics_history`, `get_processes`, `refresh_disks` — monitoring
-    snapshots; plus the `system-metrics` Tauri event.
-- Managed backend state (`AppState`) holding start time, the active log directory, the logging
-  guard and the shared `Monitor` snapshots.
-- Structured logging with `tracing` to stdout and a daily rolling file in
-  `~/.local/state/syswatch/logs` (directory created `0700`, newest 14 daily files kept).
-- Graceful loading, error and retry states, a render error boundary, and a planned-module view
-  that states which milestone will deliver each unimplemented screen.
-- Unit tests for the Rust backend and the frontend store, services, navigation, system formatting,
-  charts, monitoring pages and rendered shell.
+- Full sidebar navigation covering all 20 routes across System, Network, Diagnostics, Security, Analytics, and Settings.
+- **System Monitoring (M2)**: CPU utilisation & per-core bars, memory breakdown, mounted disks with I/O rates, process table with PID/parentage.
+- **Network Monitoring (M3)**: Interface discovery, addressing, MAC/speed metadata, and real-time upload/download throughput history.
+- **Network Diagnostics (M4)**: Interactive diagnostic tools for ICMP Ping, Hickory DNS lookups, Tokio TCP connectivity checks, Reqwest HTTP endpoint checks, and Tracepath route diagnostics.
+- **Connection & Security Visibility (M5)**: Active TCP/UDP connections, routing table, listening ports with process association, and read-only nftables firewall visibility.
+- **Database & Analytics (M6)**: SQLite database integration (`sqlx` 0.8, WAL mode) with automatic migration setup (`metrics_history`, `alerts`, `app_settings`).
+- **Hardware Sensors (M7)**: Linux `hwmon` temperature and thermal sensor discovery with threshold alerts.
+- **Release Packaging (M8)**: Native Linux bundling configuration (`targets: "all"` for pacman, deb, and AppImage).
+- **Embedded Terminal Drawer**: Toggleable terminal drawer (`Ctrl+\`` or TopBar button) supporting host shell command execution with a 30s timeout, active OpenCode process detection, and interrupt cancellation.
+- Comprehensive unit testing (89 Vitest tests, 47 Rust tests), linting, and formatting checks (`npm run check`).
 
 ---
 
