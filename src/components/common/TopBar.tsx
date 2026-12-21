@@ -1,8 +1,14 @@
+import { Terminal } from "lucide-react";
 import { findNavEntry } from "../../app/navigation";
 import { useAppStore } from "../../stores/useAppStore";
 import { StatusPill } from "./StatusPill";
 
-export function TopBar() {
+interface TopBarProps {
+  onToggleTerminal: () => void;
+  terminalOpen: boolean;
+}
+
+export function TopBar({ onToggleTerminal, terminalOpen }: TopBarProps) {
   const route = useAppStore((state) => state.route);
   const status = useAppStore((state) => state.status);
   const health = useAppStore((state) => state.health);
@@ -22,7 +28,22 @@ export function TopBar() {
           <span className="shrink-0 text-xs text-zinc-400">{entry.section.label}</span>
         ) : null}
       </div>
-      <StatusPill status={status} health={health} />
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onToggleTerminal}
+          title="Toggle Terminal (Ctrl+`)"
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+            terminalOpen
+              ? "border-emerald-500/40 bg-emerald-500/20 text-emerald-300"
+              : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
+          }`}
+        >
+          <Terminal className="h-4 w-4" />
+          Terminal
+        </button>
+        <StatusPill status={status} health={health} />
+      </div>
     </header>
   );
 }

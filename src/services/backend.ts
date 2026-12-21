@@ -112,3 +112,8 @@ export function listRoutingTable(): Promise<RouteInfo[]> {
 export function firewallStatus(): Promise<FirewallStatus> {
   return call<FirewallStatus>("firewall_status");
 }
+
+/** Executes a shell command on the host. */
+export function executeTerminalCommand(command: string): Promise<string> {
+  return call<string>("execute_terminal_command", { command });
+}

@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { findNavEntry } from "./app/navigation";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { Sidebar } from "./components/common/Sidebar";
+import { TerminalDrawer } from "./components/common/TerminalDrawer";
 import { TopBar } from "./components/common/TopBar";
 import { useNetworkFeed } from "./hooks/useNetworkFeed";
 import { useSystemFeed } from "./hooks/useSystemFeed";
@@ -91,12 +92,27 @@ export default function App() {
   const pageLabel = findNavEntry(route)?.item.label ?? "SysWatch";
   const previousRoute = useRef(route);
 
+  const [terminalOpen, setTerminalOpen] = useState(false);
+
   useSystemFeed();
   useNetworkFeed();
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "`") {
+        e.preventDefault();
+        setTerminalOpen((prev) => !prev);
+      } else if (e.key === "Escape" && terminalOpen) {
+        setTerminalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [terminalOpen]);
 
   // Client-side routing has no URL: keep the window title in sync and move
   // focus to the page heading so assistive tech announces the new view.
@@ -113,7 +129,7 @@ export default function App() {
   }, [route]);
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="relative flex h-full w-full overflow-hidden bg-zinc-950 text-zinc-100">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-3 focus:py-1.5 focus:text-sm focus:font-medium focus:text-zinc-950"
@@ -122,13 +138,14 @@ export default function App() {
       </a>
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col h-full overflow-y-auto">
-        <TopBar />
+        <TopBar onToggleTerminal={() => setTerminalOpen((prev) => !prev)} terminalOpen={terminalOpen} />
         <main id="main-content" tabIndex={-1} className="px-6 py-6 focus:outline-none">
           <ErrorBoundary>
             <RouteView />
           </ErrorBoundary>
         </main>
       </div>
+      <TerminalDrawer isOpen={terminalOpen} onClose={() => setTerminalOpen(false)} />
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {describeBackend(status, health)}
       </div>
