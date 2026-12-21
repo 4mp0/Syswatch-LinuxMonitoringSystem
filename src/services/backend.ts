@@ -117,3 +117,8 @@ export function firewallStatus(): Promise<FirewallStatus> {
 export function executeTerminalCommand(command: string): Promise<string> {
   return call<string>("execute_terminal_command", { command });
 }
+
+/** Checks whether OpenCode process is currently active and running. */
+export function isOpencodeRunning(): Promise<boolean> {
+  return call<boolean>("is_opencode_running");
+}

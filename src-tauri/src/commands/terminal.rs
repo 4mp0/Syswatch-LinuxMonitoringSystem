@@ -27,3 +27,16 @@ pub async fn execute_terminal_command(command: String) -> Result<String, String>
         Err(e) => Err(format!("Terminal task panicked: {}", e)),
     }
 }
+
+#[tauri::command(async)]
+pub async fn is_opencode_running() -> bool {
+    let output_result = tokio::task::spawn_blocking(move || {
+        Command::new("pgrep").arg("-f").arg("opencode").output()
+    })
+    .await;
+
+    match output_result {
+        Ok(Ok(output)) => output.status.success(),
+        _ => false,
+    }
+}

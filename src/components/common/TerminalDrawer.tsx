@@ -1,6 +1,6 @@
-import { Terminal as TerminalIcon, X, Trash2, Send, Loader2, Square } from "lucide-react";
+import { Terminal as TerminalIcon, X, Trash2, Send, Loader2, Square, Activity } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { executeTerminalCommand } from "../../services/backend";
+import { executeTerminalCommand, isOpencodeRunning } from "../../services/backend";
 
 interface TerminalEntry {
   command: string;
@@ -26,8 +26,38 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
   ]);
   const [running, setRunning] = useState(false);
   const [activeCommand, setActiveCommand] = useState<string | null>(null);
+  const [opencodeActive, setOpencodeActive] = useState(false);
+  
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef(false);
+
+  // Poll OpenCode process status while terminal drawer is open
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let mounted = true;
+    const checkOpencode = async () => {
+      try {
+        const active = await isOpencodeRunning();
+        if (mounted) {
+          setOpencodeActive(active);
+        }
+      } catch {
+        if (mounted) {
+          setOpencodeActive(false);
+        }
+      }
+    };
+
+    void checkOpencode();
+    const interval = setInterval(checkOpencode, 3000);
+
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -57,49 +87,68 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
     setInput("");
     setRunning(true);
     setActiveCommand(cmd);
+    cancelRef.current = false;
     const time = new Date().toLocaleTimeString();
 
     try {
       const output = await executeTerminalCommand(cmd);
-      setHistory((prev) => [...prev, { command: cmd, output, isError: false, timestamp: time }]);
+      if (!cancelRef.current) {
+        setHistory((prev) => [...prev, { command: cmd, output, isError: false, timestamp: time }]);
+      }
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      setHistory((prev) => [...prev, { command: cmd, output: errorMsg, isError: true, timestamp: time }]);
+      if (!cancelRef.current) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        setHistory((prev) => [...prev, { command: cmd, output: errorMsg, isError: true, timestamp: time }]);
+      }
     } finally {
-      setRunning(false);
-      setActiveCommand(null);
-      inputRef.current?.focus();
+      if (!cancelRef.current) {
+        setRunning(false);
+        setActiveCommand(null);
+        inputRef.current?.focus();
+      }
     }
+  };
+
+  const handleInterrupt = () => {
+    cancelRef.current = true;
+    setRunning(false);
+    const time = new Date().toLocaleTimeString();
+    setHistory((prev) => [
+      ...prev,
+      {
+        command: activeCommand ?? "command",
+        output: "^C (Process interrupted by user)",
+        isError: true,
+        timestamp: time,
+      },
+    ]);
+    setActiveCommand(null);
+    inputRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "c" && running) {
       e.preventDefault();
-      // Handle keyboard interruption (Ctrl+C)
-      setRunning(false);
-      const time = new Date().toLocaleTimeString();
-      setHistory((prev) => [
-        ...prev,
-        {
-          command: activeCommand ?? "command",
-          output: "^C (Process interrupted by user)",
-          isError: true,
-          timestamp: time,
-        },
-      ]);
-      setActiveCommand(null);
-      inputRef.current?.focus();
+      handleInterrupt();
     }
   };
 
   return (
     <div className="flex h-64 shrink-0 flex-col border-t border-zinc-800 bg-zinc-950">
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 px-4 bg-zinc-900/80">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-          <TerminalIcon className="h-4 w-4" aria-hidden="true" />
-          SysWatch Terminal
+        <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+          <div className="flex items-center gap-1.5">
+            <TerminalIcon className="h-4 w-4" aria-hidden="true" />
+            SysWatch Terminal
+          </div>
+          {opencodeActive && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-mono normal-case text-emerald-300">
+              <Activity className="h-3 w-3 text-emerald-400 animate-pulse" />
+              OpenCode: Active
+            </span>
+          )}
           {running && (
-            <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-mono normal-case text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[11px] font-mono normal-case text-amber-300">
               <Loader2 className="h-3 w-3 animate-spin" />
               Running: <span className="font-bold">{activeCommand}</span>
             </span>
@@ -109,21 +158,9 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
           {running && (
             <button
               type="button"
-              onClick={() => {
-                setRunning(false);
-                setHistory((prev) => [
-                  ...prev,
-                  {
-                    command: activeCommand ?? "command",
-                    output: "^C (Process terminated by user)",
-                    isError: true,
-                    timestamp: new Date().toLocaleTimeString(),
-                  },
-                ]);
-                setActiveCommand(null);
-              }}
+              onClick={handleInterrupt}
               title="Interrupt running process (Ctrl+C)"
-              className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/30"
+              className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/30 transition"
             >
               <Square className="h-3 w-3 fill-current" />
               Interrupt
@@ -133,7 +170,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
             type="button"
             onClick={() => setHistory([])}
             title="Clear terminal history"
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -141,7 +178,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
             type="button"
             onClick={onClose}
             title="Close terminal (Esc)"
-            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 transition"
           >
             <X className="h-4 w-4" />
           </button>
@@ -164,7 +201,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={handleRun} className="flex items-center border-t border-zinc-800 bg-zinc-900 px-4 py-2">
+      <form onSubmit={(e) => void handleRun(e)} className="flex items-center border-t border-zinc-800 bg-zinc-900 px-4 py-2">
         <span className="font-mono text-xs font-bold text-emerald-400 mr-2">$</span>
         <input
           ref={inputRef}
@@ -179,7 +216,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
         <button
           type="submit"
           disabled={running || !input.trim()}
-          className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-500/20 px-3 py-1 font-mono text-xs font-medium text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50"
+          className="ml-2 inline-flex items-center gap-1 rounded bg-emerald-500/20 px-3 py-1 font-mono text-xs font-medium text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50 transition"
         >
           {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
           Run

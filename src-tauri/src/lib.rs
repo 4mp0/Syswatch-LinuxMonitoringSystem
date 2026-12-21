@@ -59,6 +59,7 @@ pub fn run() {
             commands::security::list_routing_table,
             commands::security::firewall_status,
             commands::terminal::execute_terminal_command,
+            commands::terminal::is_opencode_running,
         ])
         .setup(move |app| {
             // Create the data directory now; Milestone 6 stores the SQLite
