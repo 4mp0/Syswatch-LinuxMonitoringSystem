@@ -110,9 +110,9 @@ export default function App() {
         Skip to main content
       </a>
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col min-h-0">
         <TopBar />
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-6 py-6 focus:outline-none">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 overflow-y-auto px-6 py-6 focus:outline-none">
           <ErrorBoundary>
             <RouteView />
           </ErrorBoundary>
