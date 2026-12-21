@@ -70,7 +70,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
   };
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-50 flex h-72 flex-col border-t border-zinc-800 bg-zinc-950/95 shadow-2xl backdrop-blur">
+    <div className="flex h-64 shrink-0 flex-col border-t border-zinc-800 bg-zinc-950">
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 px-4 bg-zinc-900/80">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
           <TerminalIcon className="h-4 w-4" aria-hidden="true" />

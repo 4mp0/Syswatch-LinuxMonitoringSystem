@@ -129,7 +129,7 @@ export default function App() {
   }, [route]);
 
   return (
-    <div className="relative flex h-full w-full overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-full w-full overflow-hidden bg-zinc-950 text-zinc-100">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-3 focus:py-1.5 focus:text-sm focus:font-medium focus:text-zinc-950"
@@ -137,15 +137,15 @@ export default function App() {
         Skip to main content
       </a>
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col h-full overflow-y-auto">
+      <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
         <TopBar onToggleTerminal={() => setTerminalOpen((prev) => !prev)} terminalOpen={terminalOpen} />
-        <main id="main-content" tabIndex={-1} className="px-6 py-6 focus:outline-none">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 overflow-y-auto px-6 py-6 focus:outline-none">
           <ErrorBoundary>
             <RouteView />
           </ErrorBoundary>
         </main>
+        <TerminalDrawer isOpen={terminalOpen} onClose={() => setTerminalOpen(false)} />
       </div>
-      <TerminalDrawer isOpen={terminalOpen} onClose={() => setTerminalOpen(false)} />
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {describeBackend(status, health)}
       </div>
