@@ -7,8 +7,18 @@
 - **Desktop Framework:** Tauri 2
 - **Frontend:** React + TypeScript
 - **Database:** SQLite
-- **Project Status:** Architecture and Development Specification
+- **Project Status:** Specification with implementation status notes
 - **Version:** 0.1.0
+
+> **Status note (2026-12-22):** The M1–M7 feature implementations described below are present,
+> with limitations called out in the milestone table and relevant sections. M8 release packaging is
+> not validated: bundle targets are configured, but a full bundled build, package installation, and
+> GitHub release have not been verified. No license has been selected. The latest local check result
+> and other open work are recorded in [`progress.md`](./progress.md).
+>
+> This document mixes target requirements with implemented behavior. Requirements are not proof
+> that a feature is implemented; consult the status annotations and
+> [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for current behavior.
 
 ---
 
@@ -98,8 +108,10 @@ Use SQLx with migrations.
 
 ### 2.4 Linux Integrations
 
+The table lists design inputs, not a claim that every integration is present. Current implementation
+notes follow the relevant feature sections below.
+
 | Interface / Utility | Purpose |
-| --- | --- |
 | `/proc` | Process and kernel statistics |
 | `/sys` | Hardware and interface information |
 | `/sys/class/net` | Network interface information |
@@ -259,6 +271,11 @@ Use Linux hwmon interfaces and optional lm-sensors integration.
 
 Hardware monitoring must gracefully handle unsupported devices.
 
+**Current implementation:** the Sensors page reads temperature inputs, labels, and available high /
+critical thresholds from `/sys/class/hwmon` on demand. It does not collect fan speeds, GPU-specific
+metrics, or create persistent sensor history. An empty sensor list is shown when hwmon is absent or
+unreadable.
+
 ---
 
 ## 5. Network Monitoring Engine
@@ -341,6 +358,10 @@ Use Linux socket diagnostic interfaces and netlink where practical.
 
 Do not promise accurate per-process bandwidth attribution in the initial release.
 
+**Current implementation:** active socket data and listening ports are queried with the `ss`
+utility. Process association is parsed for listening-port records only when `ss` reports it and the
+current user can see it; active connection records do not currently include process attribution.
+
 ### 5.4 Network Routing Inspection
 
 Features:
@@ -353,6 +374,10 @@ Features:
 - IPv4 and IPv6 route visibility.
 
 Use rtnetlink.
+
+**Current implementation:** the routing page parses the output of `ip route`; the current command
+does not query IPv6 routes and does not use rtnetlink. Treat IPv6 route visibility as a target
+requirement, not implemented behavior.
 
 ### 5.5 Network Configuration Visibility
 
@@ -367,6 +392,9 @@ Features:
 NetworkManager integration should use D-Bus.
 
 Initially, this module must be read-only.
+
+**Current implementation:** no NetworkManager D-Bus integration is present; the current UI/backend
+provides interface metadata, routes, sockets, and read-only nftables visibility only.
 
 ---
 
@@ -486,6 +514,11 @@ Do not execute privileged commands without explicit user authorization.
 - Excessive latency.
 - Network interface errors.
 
+**Current implementation:** only high CPU and memory usage generate persisted alerts. Disk,
+temperature, network, packet-loss, and latency alert categories remain design targets. Alert
+thresholds are deterministic; repeated same-severity samples are deduplicated until recovery and
+acknowledgement state is persisted.
+
 ### 8.2 Alert Properties
 
 Each alert should contain:
@@ -524,6 +557,14 @@ Suggested defaults:
 
 These are initial targets, not hard-coded requirements.
 
+**Current implementation:** the system sampler uses the saved 1, 2, 5, or 10 second cadence;
+CPU/memory rows are persisted every successful system sample once SQLite is ready. The network
+sampler remains at a fixed one-second cadence. Disk details refresh about every ten seconds and
+metrics/alert retention cleanup runs hourly regardless of the selected system cadence. Network
+history, disk readings, process rows, and sensor values are not persisted. Sensors are collected on
+request rather than periodically. See
+[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for exact live and persistence behavior.
+
 Use asynchronous background tasks and avoid blocking the UI thread.
 
 ### 9.1 Resource Efficiency
@@ -543,109 +584,62 @@ Requirements:
 
 ## 10. Database Architecture
 
-Use SQLite.
+Use SQLite for local persistence. The following is the **current implemented schema**, created
+idempotently during startup (not a SQLx migration-file set):
 
-### 10.1 Tables
-
-#### system_info
+### 10.1 Implemented tables
 
 ```sql
-CREATE TABLE system_info (
-    id INTEGER PRIMARY KEY,
-    hostname TEXT,
-    operating_system TEXT,
-    kernel_version TEXT,
-    architecture TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE metrics_history (
+    timestamp_ms INTEGER PRIMARY KEY,
+    cpu_percent REAL NOT NULL,
+    memory_percent REAL NOT NULL
 );
-```
+CREATE INDEX idx_metrics_history_timestamp ON metrics_history(timestamp_ms);
 
-#### metric_snapshots
-
-```sql
-CREATE TABLE metric_snapshots (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp DATETIME NOT NULL,
-    cpu_usage REAL,
-    memory_used INTEGER,
-    memory_total INTEGER,
-    swap_used INTEGER,
-    swap_total INTEGER
-);
-
-CREATE INDEX idx_metric_snapshots_timestamp
-ON metric_snapshots(timestamp);
-```
-
-#### disk_metrics
-
-```sql
-CREATE TABLE disk_metrics (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp DATETIME NOT NULL,
-    mount_point TEXT,
-    filesystem TEXT,
-    used_bytes INTEGER,
-    total_bytes INTEGER
-);
-```
-
-#### network_metrics
-
-```sql
-CREATE TABLE network_metrics (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp DATETIME NOT NULL,
-    interface_name TEXT NOT NULL,
-    rx_bytes INTEGER,
-    tx_bytes INTEGER,
-    rx_packets INTEGER,
-    tx_packets INTEGER,
-    rx_errors INTEGER,
-    tx_errors INTEGER,
-    rx_dropped INTEGER,
-    tx_dropped INTEGER
-);
-
-CREATE INDEX idx_network_metrics_timestamp
-ON network_metrics(timestamp);
-```
-
-#### alerts
-
-```sql
 CREATE TABLE alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    metric_type TEXT NOT NULL,
-    threshold REAL NOT NULL,
-    current_value REAL,
+    title TEXT NOT NULL,
     severity TEXT NOT NULL,
-    acknowledged BOOLEAN DEFAULT FALSE,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    message TEXT NOT NULL,
+    timestamp_ms INTEGER NOT NULL,
+    acknowledged INTEGER NOT NULL DEFAULT 0
 );
-```
+CREATE INDEX idx_alerts_timestamp ON alerts(timestamp_ms DESC);
 
-#### settings
-
-```sql
-CREATE TABLE settings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    key TEXT UNIQUE NOT NULL,
+CREATE TABLE app_settings (
+    key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
 ```
 
-### 10.2 Database Requirements
+The app stores `syswatch.db` below its XDG data directory, enables SQLite WAL mode, and on Unix
+creates the data directory/file with permissions `0700`/`0600`. The persisted metrics row contains
+CPU and memory percentages only: disk, network, process, and sensor history are not currently
+stored. The analytics settings object is JSON stored at key `analytics.settings`.
 
-- Use SQL migrations.
-- Use prepared statements.
-- Avoid blocking database operations.
-- Add indexes to historical query columns.
-- Implement configurable retention policies.
-- Avoid indefinitely storing high-frequency process snapshots.
-- Handle database failures without crashing the application.
+### 10.2 Current persistence and analytics behavior
 
-Additional tables may be introduced when their corresponding modules are implemented.
+- One CPU/memory row is written per successful system sample at the configured 1, 2, 5, or 10 second cadence after SQLite initialization.
+- Metric and alert retention defaults to seven days, is configurable from 1 to 365 days, and is
+  applied hourly by deleting rows older than the retention cutoff.
+- Historical queries accept a 1-hour to 30-day range and group/average data into time buckets. The
+  Alerts page requests the most recent 24 hours; the query chooses a bucket size to target about
+  600 points, with at least one-second buckets.
+- Only CPU and memory threshold alerts are generated. Defaults: CPU 80% warning / 95% critical and
+  memory 85% warning / 95% critical. A same-severity alert is suppressed while that metric remains
+  in the active state; severity changes and re-entry after recovery can create new rows. Active
+  deduplication state is in memory and resets on application restart.
+- Alerts can be acknowledged; the acknowledged flag is persisted.
+- Settings persisted include collection interval, retention days, CPU/memory thresholds, and log
+  level. The interval controls CPU/memory sampling; the network sampler remains at one second, disk
+  details refresh about every ten seconds, and metrics/alert cleanup remains hourly. Saving log level
+  reloads the active tracing filter without restarting the logger.
+- Database operations use prepared SQL queries. Startup/database failures are reported through
+  logs/IPC errors rather than crashing the live monitor.
+
+The earlier broader design (system information, disk, network, and richer metric snapshots) remains
+a target for future work, not the current database schema.
 
 ---
 
@@ -856,18 +850,23 @@ If privileged network administration is introduced later, isolate it behind a de
 
 Do not run the entire desktop application as root.
 
-Do not allow arbitrary shell execution through frontend commands.
+The implemented app includes an explicit embedded-terminal feature that passes a user-entered
+command to `sh -c` under the current user's account. This is arbitrary local command execution,
+not a restricted shell; it is a security exception to the read-only monitoring model and must not be
+confused with a narrow utility allowlist. The terminal request waits with a 30-second timeout, but
+neither that timeout nor the frontend Interrupt action signals/terminates the child process. Do not
+expose this command to untrusted content or describe it as a sandbox.
 
-Use an explicit allowlist for external utilities.
-
-Validate all user-supplied arguments.
+Diagnostic and monitoring integrations should continue to use explicit Rust command
+implementations, validate user-supplied arguments, and avoid shell execution outside this documented
+terminal exception.
 
 ### 13.3 Tauri Security
 
 - Configure restrictive Tauri capabilities.
 - Expose only required commands.
 - Validate IPC input.
-- Avoid arbitrary command execution.
+- The embedded terminal is an explicit exception to the no-arbitrary-shell goal; see §13.2 for its behavior and limitations.
 - Restrict frontend permissions.
 - Keep secrets out of frontend storage.
 
@@ -878,6 +877,22 @@ Validate all user-supplied arguments.
 Implement incrementally.
 
 Do not attempt to implement the entire system simultaneously.
+
+### Current implementation status
+
+| Milestone | Status in this checkout |
+| --- | --- |
+| M1 Desktop Foundation | Implemented feature set |
+| M2 System Monitoring | Implemented feature set |
+| M3 Network Monitoring | Implemented feature set |
+| M4 Network Diagnostics | Implemented feature set |
+| M5 Connection and Security Visibility | Implemented feature set; NetworkManager D-Bus integration is not implemented |
+| M6 Database and Analytics | Implemented CPU/memory persistence, retention, alerts, history, and settings; saved interval and log level apply to live services |
+| M7 Hardware and Optimization | Temperature discovery/display implemented; fan-speed collection and profiling are not implemented |
+| M8 Packaging and Release | **Open:** bundle targets are configured, but full bundling, installation, and release validation are unverified; license choice remains open |
+
+“Implemented feature set” describes code presence, not a claim that every target requirement or
+release/visual QA gate has passed. See `progress.md` for the latest verification result.
 
 ### Milestone 1 — Desktop Foundation
 
@@ -1139,26 +1154,15 @@ Do not claim a feature is functional without verifying it.
 
 ---
 
-## 19. Initial Development Instruction
+## 19. Current Development Instruction
 
-Start with Milestone 1: Desktop Foundation.
+Milestones M1–M7 have implementation code in this checkout. Do not restart the project at M1 or
+infer completion of M8 from the bundle configuration. The next release-readiness work is to resolve
+the open license decision, complete and inspect package builds/installations, and verify any
+remaining platform-specific requirements. The current validation result and blockers are tracked in
+[`progress.md`](./progress.md).
 
-Do not implement every feature immediately.
-
-First establish:
-
-- Tauri 2 application.
-- React and TypeScript frontend.
-- Rust backend.
-- Tailwind CSS.
-- Application navigation.
-- Basic dashboard layout.
-- Backend/frontend communication.
-- Structured logging.
-- Initial module organization.
-
-Then verify that the application builds and launches successfully on Arch Linux.
-
-Once the foundation is stable, proceed to Milestone 2.
-
-The primary objective is to build a maintainable, efficient, and genuinely functional Linux application—not merely a visually impressive prototype.
+Continue to distinguish implemented behavior from target requirements, verify changes against
+source/tests, and report test failures and unvalidated release claims. The primary objective remains
+a maintainable, efficient, and genuinely functional Linux application—not merely a visually
+impressive prototype.

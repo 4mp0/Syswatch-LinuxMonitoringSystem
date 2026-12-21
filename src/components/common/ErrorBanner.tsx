@@ -15,7 +15,7 @@ export function ErrorBanner({ message, onRetry }: ErrorBannerProps) {
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" aria-hidden="true" />
         <div>
-          <p className="text-sm font-semibold text-rose-200">Backend error</p>
+          <p className="text-sm font-semibold text-rose-200">Unable to load data</p>
           <p className="mt-0.5 text-sm text-rose-300/80">{message}</p>
         </div>
       </div>

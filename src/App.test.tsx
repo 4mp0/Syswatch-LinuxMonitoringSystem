@@ -2,9 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NAVIGATION, milestoneLabel } from "./app/navigation";
+import { NAVIGATION } from "./app/navigation";
 import type {
   AppInfo,
+  AppSettings,
   DisksSnapshot,
   HealthStatus,
   MetricsHistory,
@@ -23,6 +24,19 @@ const refreshDisks = vi.fn<() => Promise<DisksSnapshot>>();
 const getNetworkMetrics = vi.fn<() => Promise<NetworkSnapshot | null>>();
 const getNetworkHistory = vi.fn<() => Promise<NetworkHistory>>();
 const getSensors = vi.fn().mockResolvedValue([]);
+const getAlerts = vi.fn().mockResolvedValue([]);
+const getAnalyticsHistory = vi.fn().mockResolvedValue([]);
+const acknowledgeAlert = vi.fn().mockResolvedValue(true);
+const getAnalyticsSettings = vi.fn().mockResolvedValue({
+  collectionIntervalSecs: 1,
+  retentionDays: 7,
+  cpuWarningPercent: 80,
+  cpuCriticalPercent: 95,
+  memoryWarningPercent: 85,
+  memoryCriticalPercent: 95,
+  logLevel: "info",
+});
+const saveAnalyticsSettings = vi.fn((settings: AppSettings) => Promise.resolve(settings));
 const listen = vi.fn();
 const unlisten = vi.fn();
 
@@ -36,6 +50,11 @@ vi.mock("./services/backend", () => ({
   getNetworkMetrics: () => getNetworkMetrics(),
   getNetworkHistory: () => getNetworkHistory(),
   getSensors: () => getSensors(),
+  getAlerts: () => getAlerts(),
+  getAnalyticsHistory: (hours: number) => getAnalyticsHistory(hours),
+  acknowledgeAlert: (id: number) => acknowledgeAlert(id),
+  getAnalyticsSettings: () => getAnalyticsSettings(),
+  saveAnalyticsSettings: (settings: AppSettings) => saveAnalyticsSettings(settings),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -284,6 +303,20 @@ beforeEach(() => {
   refreshDisks.mockResolvedValue(sampleMetrics.disks);
   getNetworkMetrics.mockResolvedValue(sampleNetwork);
   getNetworkHistory.mockResolvedValue(sampleNetworkHistory);
+  getSensors.mockResolvedValue([]);
+  getAlerts.mockResolvedValue([]);
+  getAnalyticsHistory.mockResolvedValue([]);
+  acknowledgeAlert.mockResolvedValue(true);
+  getAnalyticsSettings.mockResolvedValue({
+    collectionIntervalSecs: 1,
+    retentionDays: 7,
+    cpuWarningPercent: 80,
+    cpuCriticalPercent: 95,
+    memoryWarningPercent: 85,
+    memoryCriticalPercent: 95,
+    logLevel: "info",
+  });
+  saveAnalyticsSettings.mockImplementation((settings) => Promise.resolve(settings));
   listen.mockResolvedValue(unlisten);
 });
 
@@ -522,41 +555,34 @@ describe("App shell", () => {
     expect(getSystemMetrics).toHaveBeenCalledTimes(2);
   });
 
-  it("renders a planned-module page with its milestone and can return to Overview", async () => {
+  it("renders a persisted alerts page and acknowledges an alert", async () => {
+    getAlerts.mockResolvedValueOnce([{
+      id: 7,
+      title: "High CPU",
+      severity: "warning",
+      message: "CPU exceeded threshold.",
+      timestampMs: 1_700_000_000_000,
+      acknowledged: false,
+    }]);
     await renderApp();
-
     await clickButton("Alerts");
-
-    let text = container.textContent ?? "";
-    expect(text).toContain("Threshold-based health alerts with history and acknowledgement.");
-    expect(text).toContain("Milestone 6 — Database & Analytics");
-    expect(text).toContain("Back to Overview");
-
-    await clickButton("Back to Overview");
-
-    text = container.textContent ?? "";
-    expect(text).toContain("System overview");
-    expect(container.querySelector('h1')?.textContent).toBe("Overview");
-    expect(document.activeElement?.textContent).toBe("Overview");
+    expect(container.textContent).toContain("Stored health alerts");
+    expect(container.textContent).toContain("High CPU");
+    await clickButton("Acknowledge");
+    expect(acknowledgeAlert).toHaveBeenCalledWith(7);
+    expect(Array.from(container.querySelectorAll("button")).some((button) => button.textContent?.includes("Acknowledge"))).toBe(false);
   });
 
-  it("renders every unavailable route with its milestone placeholder", async () => {
+  it("routes every implemented feature instead of showing milestone placeholders", async () => {
     await renderApp();
     const unavailable = NAVIGATION.flatMap((section) => section.items).filter((item) => !item.available);
+    expect(unavailable).toHaveLength(0);
 
-    for (const item of unavailable) {
-      await clickButton(item.label);
-      const text = container.textContent ?? "";
-      expect(text, item.id).toContain(item.summary);
-      expect(text, item.id).toContain(`Planned for ${milestoneLabel(item.milestone)}`);
-      expect(container.querySelector('button[aria-current="page"]')?.textContent, item.id).toContain(
-        item.label,
-      );
-    }
-
-    expect(unavailable).toHaveLength(2);
-    await clickButton("Back to Overview");
-    expect(container.textContent).toContain("System overview");
+    await clickButton("Settings");
+    expect(container.textContent).toContain("Application Settings");
+    expect(container.textContent).toContain("Collection & Retention");
+    await clickButton("Alerts");
+    expect(container.textContent).toContain("System Alerts");
   });
 
   it("shows an error banner when the backend fails and recovers on retry", async () => {
@@ -568,7 +594,7 @@ describe("App shell", () => {
     await renderApp();
 
     let text = container.textContent ?? "";
-    expect(text).toContain("Backend error");
+    expect(text).toContain("Unable to load data");
     expect(text).toContain("cannot read /proc/uptime");
     expect(text).toContain("Backend unreachable");
 
@@ -577,7 +603,7 @@ describe("App shell", () => {
     text = container.textContent ?? "";
     expect(text).toContain("System overview");
     expect(text).toContain("Backend online");
-    expect(text).not.toContain("Backend error");
+    expect(text).not.toContain("Unable to load data");
   });
 
   it("surfaces a health-check failure and recovers on retry", async () => {
@@ -586,7 +612,7 @@ describe("App shell", () => {
     await renderApp();
 
     let text = container.textContent ?? "";
-    expect(text).toContain("Backend error");
+    expect(text).toContain("Unable to load data");
     expect(text).toContain("health probe failed");
 
     await clickButton("Retry");

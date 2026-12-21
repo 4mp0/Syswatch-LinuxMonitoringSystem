@@ -82,7 +82,7 @@ function InterfaceCard({
           </span>
           <div className="min-w-0">
             <h3 className="flex flex-wrap items-center gap-2 font-mono text-sm font-semibold text-zinc-100">
-              <span className="truncate" title={iface.name}>
+              <span className="min-w-0 break-all" title={iface.name}>
                 {iface.name}
               </span>
               {isPrimary ? (

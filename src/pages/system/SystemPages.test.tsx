@@ -367,6 +367,9 @@ describe("StoragePage", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("0 mounted filesystems");
     expect(text).toContain("No mounted filesystems were reported by the operating system.");
+    expect(text).toContain("No mounted filesystems to report");
+    expect(text).not.toContain("0 B");
+    expect(container.textContent).toContain("Total capacity—");
   });
 
   it("refreshes disks on demand and surfaces refresh errors with retry", async () => {
@@ -421,6 +424,8 @@ describe("ProcessesPage", () => {
     expect(rows[0].textContent).toContain("1h 1m 1s");
     expect(rows[0].textContent).toContain("100 MiB");
     expect(container.textContent).toContain("2 processes");
+    expect(container.textContent).toContain("Scroll horizontally to view all process columns.");
+    expect(container.querySelector('[role="region"]')?.getAttribute("tabindex")).toBe("0");
 
     const cpuHeader = Array.from(container.querySelectorAll("th")).find((th) =>
       th.textContent?.includes("CPU %"),
@@ -453,6 +458,24 @@ describe("ProcessesPage", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(container.textContent).toContain("No processes match");
+    expect(container.textContent).toContain("Clear filter");
+    await clickButton("Clear filter");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(2);
+    expect((container.querySelector("#process-filter") as HTMLInputElement).value).toBe("");
+  });
+
+  it("distinguishes an empty process list from an unmatched filter", async () => {
+    getProcesses.mockResolvedValueOnce({ ...sampleProcesses, processes: [], totalCount: 0 });
+    useSystemStore.setState({
+      processes: { ...sampleProcesses, processes: [], totalCount: 0 },
+      processesStatus: "ready",
+    });
+
+    await render(<ProcessesPage />);
+
+    expect(container.textContent).toContain("No processes were reported.");
+    expect(container.textContent).not.toContain("No processes match");
+    expect(container.textContent).not.toContain("Clear filter");
   });
 
   it("refreshes manually and polls every two seconds while mounted", async () => {

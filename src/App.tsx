@@ -7,6 +7,8 @@ import { TopBar } from "./components/common/TopBar";
 import { useNetworkFeed } from "./hooks/useNetworkFeed";
 import { useSystemFeed } from "./hooks/useSystemFeed";
 import { AboutPage } from "./pages/AboutPage";
+import { AlertsPage } from "./pages/analytics/AlertsPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ConnectionsPage } from "./pages/network/ConnectionsPage";
@@ -57,6 +59,10 @@ function RouteView() {
       return <ListeningPortsPage />;
     case "security.firewall":
       return <FirewallPage />;
+    case "analytics.alerts":
+      return <AlertsPage />;
+    case "settings":
+      return <SettingsPage />;
     case "diagnostics.ping":
       return <PingPage />;
     case "diagnostics.dns":

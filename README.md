@@ -1,37 +1,51 @@
 # SysWatch
 
-**Linux System & Network Observability Suite** — a native Linux desktop application that combines
-system monitoring, network diagnostics and security visibility in one lightweight, modular tool.
+**Linux System & Network Observability Suite** — a native Linux desktop application for system
+monitoring, network diagnostics, security visibility, and local performance history.
 
-Built with **Tauri 2**, **Rust**, **React**, **TypeScript**, **Tailwind CSS** and (starting with
-Milestone 6) **SQLite**.
+Built with **Tauri 2**, **Rust**, **React**, **TypeScript**, **Tailwind CSS**, and **SQLite**.
 
-> **Current status: Milestones 1–8 complete — Fully implemented and verified.**
-> The application shell, navigation, IPC, logging, background Linux system & network monitors, network diagnostics, connection & security visibility, SQLite database analytics, hardware sensors, release packaging, and the embedded terminal drawer are fully implemented and verified.
-> Live verification evidence and open items are tracked in [`progress.md`](./progress.md).
+> **Status:** M1–M7 feature implementations are present. M8 packaging and release validation are
+> still open: bundle targets are configured, but a full bundled build, package installation, and
+> GitHub release have not been verified. A license decision is also pending. See
+> [`progress.md`](./progress.md) for the latest check result and outstanding work.
 
-See [`SPECIFICATION.md`](./SPECIFICATION.md) for the full product specification,
-[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for the implemented architecture and
-[`progress.md`](./progress.md) for the live progress tracker.
+See [`SPECIFICATION.md`](./SPECIFICATION.md) for planned and implemented scope and
+[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for current behavior and architecture.
 
 ---
 
-## What works today (Milestones 1–8 complete)
+## Features implemented
 
-- Native Tauri 2 desktop window (`SysWatch`) with a dark, accessible shell:
-  skip-to-content link, focus moved to the page heading on navigation, window title kept in sync,
-  persistent polite live region for backend status, WCAG AA text contrast and reduced-motion
-  support.
-- Full sidebar navigation covering all 20 routes across System, Network, Diagnostics, Security, Analytics, and Settings.
-- **System Monitoring (M2)**: CPU utilisation & per-core bars, memory breakdown, mounted disks with I/O rates, process table with PID/parentage.
-- **Network Monitoring (M3)**: Interface discovery, addressing, MAC/speed metadata, and real-time upload/download throughput history.
-- **Network Diagnostics (M4)**: Interactive diagnostic tools for ICMP Ping, Hickory DNS lookups, Tokio TCP connectivity checks, Reqwest HTTP endpoint checks, and Tracepath route diagnostics.
-- **Connection & Security Visibility (M5)**: Active TCP/UDP connections, routing table, listening ports with process association, and read-only nftables firewall visibility.
-- **Database & Analytics (M6)**: SQLite database integration (`sqlx` 0.8, WAL mode) with automatic migration setup (`metrics_history`, `alerts`, `app_settings`).
-- **Hardware Sensors (M7)**: Linux `hwmon` temperature and thermal sensor discovery with threshold alerts.
-- **Release Packaging (M8)**: Native Linux bundling configuration (`targets: "all"` for pacman, deb, and AppImage).
-- **Embedded Terminal Drawer**: Toggleable terminal drawer (`Ctrl+\`` or TopBar button) supporting host shell command execution with a 30s timeout, active OpenCode process detection, and interrupt cancellation.
-- Comprehensive unit testing (89 Vitest tests, 47 Rust tests), linting, and formatting checks (`npm run check`).
+- **System monitoring:** CPU utilization and per-core metrics, memory and swap, mounted filesystems
+  with I/O rates, and a sortable/filterable process list.
+- **Network monitoring:** interface metadata and addresses, byte/packet/error counters, and live
+  upload/download rates with a bounded in-memory history.
+- **Network diagnostics:** Ping, DNS, TCP connectivity, HTTP/HTTPS checks, and Tracepath.
+- **Connection/security visibility:** socket and listening-port inspection, routing display, and
+  read-only nftables status/rules inspection. Some process details or firewall data may be
+  unavailable to an unprivileged user. The routing command currently reads `ip route` (IPv4); this
+  is not a full network-configuration manager.
+- **Hardware sensors:** on-demand Linux `hwmon` temperature inputs, labels, and available high /
+  critical thresholds. Fan-speed readings are not currently collected.
+- **SQLite analytics:** CPU and memory rows are persisted at the configured system sampler cadence
+  after database initialization. Configurable history and alert retention deletes old rows hourly. The
+  Alerts page shows downsampled persisted history and threshold-generated CPU/memory alerts;
+  acknowledgement is persisted. Repeated alerts at the same active severity are suppressed until
+  usage recovers below warning (deduplication resets when the app restarts).
+- **Settings:** collection interval (1, 2, 5, or 10 seconds), retention days, CPU/memory thresholds,
+  and log level are stored in SQLite and applied to runtime behavior. The interval controls system
+  CPU/memory sampling; network sampling remains one second, disk refresh is about every 10 seconds,
+  and retention cleanup remains hourly. Log level reloads on the active tracing subscriber.
+- **Embedded terminal:** a drawer can run user-submitted shell commands as the current user, with a
+  30-second wait timeout and OpenCode process indicator. This is arbitrary local command execution,
+  not a restricted/read-only terminal. Neither the timeout nor the Interrupt button terminates the
+  child process; Interrupt only stops waiting for the result.
+- **Desktop shell:** 20 routes across Overview, System, Network, Diagnostics, Security, Analytics,
+  Settings, and About, with accessible navigation and status/error states.
+
+The app does not request root for ordinary monitoring. It does not implement process termination,
+firewall/network configuration changes, packet capture, or intrusion detection/prevention.
 
 ---
 
@@ -43,80 +57,63 @@ sudo pacman -S --needed base-devel curl wget file openssl webkit2gtk-4.1 \
 rustup default stable
 ```
 
-- Rust: MSRV 1.92 (declared in `src-tauri/Cargo.toml`; developed and tested with rustc 1.100.1).
-  Install the toolchain with `rustup` (recommended) **or** the `rust` package — not both.
-- Node.js: 22.12+, 24.x or 26+ (Vitest excludes odd 23/25 releases); tested with Node 26 and npm 12.
-- WebKitGTK 4.1 development libraries (provided by `webkit2gtk-4.1`).
-- A graphical Wayland/X11 session is required to launch the window (`npm run tauri dev` / built
-  binary). `npm test`, `npm run build` and the Rust tests run headless.
-
-The application runs as a normal user. Root privileges are **not** required for ordinary monitoring.
+- Rust MSRV 1.92 is declared in `src-tauri/Cargo.toml`.
+- Node.js: 22.12+, 24.x, or 26+ (per `package.json`).
+- WebKitGTK 4.1 development libraries are required to build/run the desktop shell.
+- A graphical Wayland/X11 session is needed to launch the desktop app. Frontend and Rust tests can
+  run headless.
+- The app runs as the current user; root is not required for ordinary monitoring.
 
 ---
 
 ## Development
 
 ```bash
-npm ci               # reproducible install from package-lock.json (npm install also works)
-npm run tauri dev    # launch the desktop app with Vite HMR (fixed port 1420)
+npm ci
+npm run tauri dev
 ```
 
-The Tauri CLI is installed as a local dev dependency, so a global `cargo-tauri` is not required.
+The Tauri CLI is installed as a local development dependency.
 
-### Build
-
-```bash
-npm run tauri build -- --no-bundle            # release binary only (no bundling tools needed)
-npm run tauri build -- --debug --no-bundle    # debug binary without optimisations
-npm run tauri build -- --bundles deb,rpm,pacman  # native Linux bundles (no extra tools)
-npm run tauri build                           # all targets, including AppImage
-```
-
-AppImage bundling downloads `linuxdeploy` on first use and requires `patchelf` on the build host
-(`sudo pacman -S patchelf`). The deb, rpm and pacman bundles are produced natively.
-
-Frontend-only build and type-check:
+### Build and checks
 
 ```bash
-npm run build        # tsc --noEmit && vite build
+npm run tauri build -- --no-bundle   # build the application binary without package bundling
+npm run build                        # typecheck + production frontend build
 npm run typecheck
-npm run dev          # Vite dev server only (no desktop shell)
-npm run preview      # serve the production frontend build
+npm test                             # frontend Vitest tests
+npm run test:rust                    # Rust unit tests (Linux)
+npm run fmt:rust                     # cargo fmt --check
+npm run clippy                       # cargo clippy with warnings denied
+npm run check                        # combined local quality gate
 ```
 
-### Tests and quality checks
-
-```bash
-npm test             # frontend unit tests (Vitest)
-npm run test:watch   # Vitest watch mode
-npm run test:rust    # Rust unit tests (reads live /proc and /etc/os-release, Linux only)
-npm run fmt:rust     # cargo fmt --check
-npm run clippy       # cargo clippy --all-targets -- -D warnings
-npm run check        # typecheck + frontend tests + fmt + clippy + Rust tests
-```
+`src-tauri/tauri.conf.json` configures Tauri bundling with `targets: "all"` (including Linux
+package targets). That configuration must not be read as a verified release: a full bundled build,
+its generated artifacts, installation, and release publication remain unvalidated. See
+[`progress.md`](./progress.md) before relying on packaging status.
 
 ---
 
-## Runtime directories and configuration
+## Runtime data and configuration
 
 | Purpose | Location |
 | --- | --- |
-| Structured logs | `$XDG_STATE_HOME/syswatch/logs` or `~/.local/state/syswatch/logs` |
-| Application data (SQLite from M6) | `$XDG_DATA_HOME/syswatch` or `~/.local/share/syswatch` |
+| Log files | `$XDG_STATE_HOME/syswatch/logs` or `~/.local/state/syswatch/logs` |
+| SQLite database (`syswatch.db`) | `$XDG_DATA_HOME/syswatch` or `~/.local/share/syswatch` |
 
-Environment variables:
+Relative `XDG_*` and `HOME` values are ignored when resolving paths; if no absolute home directory
+is available, the app falls back to a `syswatch` directory under the system temporary directory.
+Log files rotate daily and retain up to 14 files. The SQLite database uses WAL mode; on Unix, the
+data directory is created with mode `0700` and the database file with mode `0600`.
 
 | Variable | Effect |
 | --- | --- |
-| `RUST_LOG` | `tracing` filter directive (e.g. `debug`, `syswatch_lib=debug`) |
-| `SYSWATCH_LOG` | Fallback filter directive when `RUST_LOG` is unset or invalid (default: `info`) |
+| `RUST_LOG` | Tracing filter directive, e.g. `debug` or `syswatch_lib=debug` |
+| `SYSWATCH_LOG` | Startup fallback filter when `RUST_LOG` is unset/invalid; defaults to `info` |
 
-Log files are rotated daily and named `syswatch.YYYY-MM-DD.log`; only the newest 14 daily files are
-retained. The log directory is created with mode `0700`. If the log directory cannot be created,
-the app logs to stdout/stderr instead and continues running (About shows “File logging disabled”).
-Relative `XDG_*`/`HOME` values are ignored per the XDG spec; if no absolute home directory is
-available the app falls back to a `syswatch` directory under the system temp directory (see
-`docs/ARCHITECTURE.md` §2).
+The Settings page applies its saved log-level preference to the active tracing filter; `RUST_LOG`
+and `SYSWATCH_LOG` still control the initial logger until a saved preference is loaded or changed.
 
 ---
 
@@ -124,73 +121,57 @@ available the app falls back to a `syswatch` directory under the system temp dir
 
 ```text
 .
-├── index.html
-├── package.json / package-lock.json
-├── vite.config.ts / vitest.config.ts / tsconfig.json
-├── progress.md                 # live progress tracker and validation gaps
-├── src/                        # React + TypeScript frontend
-│   ├── app/                    # navigation model, global styles
-│   ├── components/common/      # Sidebar, TopBar, StatusPill, PageGuard, ErrorBoundary, …
-│   ├── components/system/      # UsageBar, MetricTile, HistoryChart, SystemMetricsGuard
-│   ├── hooks/                  # useNow, useSystemFeed, useProcessesPolling
-│   ├── pages/                  # Overview, About, ComingSoon
-│   ├── pages/system/           # CPU, Memory, Storage, Processes
-│   ├── services/               # Tauri IPC wrappers + error normalisation
-│   ├── stores/                 # Zustand app + system stores
-│   ├── types/                  # IPC contract types (app + system metrics)
-│   ├── utils/                  # formatting, health and system metric helpers
-│   ├── App.tsx
-│   └── main.tsx
-├── src-tauri/                  # Rust backend (Tauri 2)
-│   ├── capabilities/           # restrictive window capabilities
-│   ├── icons/                  # generated from icons/icon.svg
+├── src/                         # React/TypeScript frontend
+│   ├── app/                     # Navigation model and global styles
+│   ├── components/              # Common UI, charts, terminal drawer
+│   ├── hooks/                   # System/network feeds and process polling
+│   ├── pages/                   # System, network, diagnostics, security, analytics, settings
+│   ├── services/                # Typed Tauri IPC wrappers and error normalization
+│   ├── stores/                  # Zustand app/system/network stores
+│   └── types/                   # Frontend IPC contract types
+├── src-tauri/                   # Tauri 2 Rust backend
+│   ├── capabilities/            # Tauri window capability
 │   ├── src/
-│   │   ├── commands/           # #[tauri::command] handlers
-│   │   ├── config/             # runtime configuration + XDG path resolution
-│   │   ├── errors/             # typed, serialisable command errors
-│   │   ├── models/             # IPC data structures (app + system snapshots)
-│   │   ├── monitoring/         # sysinfo collectors, Monitor cache, background sampler
-│   │   ├── services/           # state, logging, Linux system info
-│   │   ├── lib.rs              # builder, state management, command registry
-│   │   └── main.rs
-│   ├── build.rs
-│   ├── Cargo.toml / Cargo.lock
-│   └── tauri.conf.json
+│   │   ├── commands/            # IPC handlers
+│   │   ├── config/              # XDG paths and runtime configuration
+│   │   ├── database/            # SQLite metrics, alerts, and settings
+│   │   ├── diagnostics/         # Ping, DNS, TCP, HTTP, Tracepath
+│   │   ├── monitoring/          # CPU, memory, disk, process, sensor collection
+│   │   ├── networking/          # Interfaces, traffic, connections, routes
+│   │   ├── security/            # Firewall visibility
+│   │   ├── services/            # App state, logging, system info, update check
+│   │   └── lib.rs               # Tauri composition root and command registry
+│   └── tauri.conf.json          # App, CSP, and bundle target configuration
 ├── docs/ARCHITECTURE.md
-└── SPECIFICATION.md
+├── SPECIFICATION.md
+└── progress.md                  # Current validation and open-work tracker
 ```
 
-`src-tauri/gen/` is generated during builds and is gitignored.
+---
+
+## Security note: embedded terminal
+
+The default Tauri capability does not grant the WebView a shell or filesystem plugin permission.
+However, the app also exposes a custom Rust command that passes terminal input to `sh -c` under the
+current user's account. Treat that drawer as an explicit arbitrary command-execution feature; do not
+submit untrusted commands. Neither the 30-second wait timeout nor the drawer's Interrupt action
+kills a running child process; Interrupt only stops waiting for the result. The terminal is separate
+from the read-only monitoring features.
 
 ---
 
-## Security posture
-
-- Runs unprivileged; read-only access to kernel interfaces.
-- Tauri capabilities are restricted to `core:default` for the `main` window — no shell, filesystem
-  or plugin permissions are granted.
-- Six explicitly registered read-only commands are exposed to the frontend (`get_app_info`,
-  `get_health`, `get_system_metrics`, `get_metrics_history`, `get_processes`, `refresh_disks`);
-  none takes user input yet, and inputs will be validated in Rust when parameterised commands
-  (starting with M4 diagnostics) are added. Process termination is intentionally not implemented.
-- A strict Content Security Policy is set for production (`script-src 'self'`, no inline scripts,
-  `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `form-action 'none'`,
-  `connect-src 'self' ipc: http://ipc.localhost`), with a separate dev CSP for Vite HMR. Exact
-  strings live in `src-tauri/tauri.conf.json`; see `docs/ARCHITECTURE.md` §7.
-
----
-
-## Roadmap
+## Current milestone status
 
 | Milestone | Scope | Status |
 | --- | --- | --- |
-| M1 | Desktop foundation | ✅ Verified (debug binary smoke test; release bundles in M8) |
-| M2 | System monitoring (CPU, memory, processes, disks) | ✅ Verified (debug binary + live feed smoke test) |
-| M3 | Network monitoring (interfaces, traffic) | ⏳ Next |
-| M4 | Network diagnostics (ping, DNS, TCP, HTTP, tracepath) | Planned |
-| M5 | Connections, routing, firewall & security visibility | Planned |
-| M6 | SQLite persistence, history, retention, alerts | Planned |
-| M7 | Hardware sensors and optimisation | Planned |
-| M8 | Packaging and release | Planned |
+| M1 | Desktop foundation | Feature implementation present |
+| M2 | System monitoring | Feature implementation present |
+| M3 | Network monitoring | Feature implementation present |
+| M4 | Network diagnostics | Feature implementation present |
+| M5 | Connection and security visibility | Feature implementation present; NetworkManager D-Bus integration is not implemented |
+| M6 | SQLite persistence and analytics | Feature implementation present; collection interval and log level are applied at runtime |
+| M7 | Hardware sensors | Temperature discovery implemented; fan-speed collection is not implemented |
+| M8 | Packaging and release | **Open:** targets configured; full bundle, installation, and release validation not completed |
 
-See [`SPECIFICATION.md`](./SPECIFICATION.md) for details.
+These are implementation-status statements, not claims that all release or manual QA gates passed.
+Current command results and concrete follow-ups are maintained in [`progress.md`](./progress.md).

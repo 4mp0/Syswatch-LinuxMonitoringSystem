@@ -8,6 +8,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import {
+  getAnalyticsHistory,
+  getAnalyticsSettings,
+  getAlerts,
+  acknowledgeAlert,
+  saveAnalyticsSettings,
   getAppInfo,
   getHealth,
   getMetricsHistory,
@@ -111,6 +116,37 @@ describe("backend IPC wrapper", () => {
       uploadBytesPerSecond: [],
     });
     expect(invoke).toHaveBeenLastCalledWith("get_network_history", undefined);
+  });
+
+  it("invokes persisted analytics commands with their arguments", async () => {
+    const settings = {
+      collectionIntervalSecs: 1,
+      retentionDays: 7,
+      cpuWarningPercent: 80,
+      cpuCriticalPercent: 95,
+      memoryWarningPercent: 85,
+      memoryCriticalPercent: 95,
+      logLevel: "info" as const,
+    };
+    invoke.mockResolvedValueOnce([]);
+    await expect(getAnalyticsHistory(24)).resolves.toEqual([]);
+    expect(invoke).toHaveBeenLastCalledWith("get_analytics_history", { hours: 24 });
+
+    invoke.mockResolvedValueOnce([]);
+    await expect(getAlerts()).resolves.toEqual([]);
+    expect(invoke).toHaveBeenLastCalledWith("get_alerts", undefined);
+
+    invoke.mockResolvedValueOnce(true);
+    await expect(acknowledgeAlert(12)).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith("acknowledge_alert_command", { id: 12 });
+
+    invoke.mockResolvedValueOnce(settings);
+    await expect(getAnalyticsSettings()).resolves.toEqual(settings);
+    expect(invoke).toHaveBeenLastCalledWith("get_analytics_settings", undefined);
+
+    invoke.mockResolvedValueOnce(settings);
+    await expect(saveAnalyticsSettings(settings)).resolves.toEqual(settings);
+    expect(invoke).toHaveBeenLastCalledWith("save_analytics_settings", { settings });
   });
 
   it("normalizes network command errors with their structured code", async () => {

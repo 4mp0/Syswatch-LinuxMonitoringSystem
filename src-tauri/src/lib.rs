@@ -9,9 +9,12 @@ mod networking;
 mod security;
 mod services;
 
+use tauri::Manager;
+
 use std::sync::Arc;
 
 use config::AppConfig;
+use models::AppSettings;
 use monitoring::{spawn_collector, Monitor};
 use networking::NetworkMonitor;
 use services::{logging, state::AppState};
@@ -62,6 +65,12 @@ pub fn run() {
             commands::security::firewall_status,
             commands::terminal::execute_terminal_command,
             commands::terminal::is_opencode_running,
+            commands::update::check_for_updates,
+            commands::analytics::get_alerts,
+            commands::analytics::get_analytics_history,
+            commands::analytics::acknowledge_alert_command,
+            commands::analytics::get_analytics_settings,
+            commands::analytics::save_analytics_settings,
         ])
         .setup(move |app| {
             // Create the data directory now; Milestone 6 stores the SQLite
@@ -73,14 +82,46 @@ pub fn run() {
                     "could not create application data directory"
                 );
             }
+            // Initialize the local database before the window/collectors can issue
+            // analytics IPC calls, avoiding a first-launch race with page loading.
+            match tauri::async_runtime::block_on(database::init_database(&data_dir)) {
+                Ok(pool) => {
+                    if let Err(error) = app.state::<AppState>().set_database(pool.clone()) {
+                        tracing::error!(error, "failed to install SQLite pool in app state");
+                    } else {
+                        match tauri::async_runtime::block_on(database::get_setting(
+                            &pool,
+                            "analytics.settings",
+                        )) {
+                            Ok(Some(value)) => match AppSettings::try_from_saved_json(&value) {
+                                Some(settings) => {
+                                    if let Err(error) =
+                                        app.state::<AppState>().set_analytics_settings(settings)
+                                    {
+                                        tracing::warn!(
+                                            error,
+                                            "failed to apply saved analytics settings"
+                                        );
+                                    }
+                                }
+                                None => tracing::warn!(
+                                    "saved analytics settings are invalid; using defaults"
+                                ),
+                            },
+                            Ok(None) => {}
+                            Err(error) => tracing::warn!(
+                                error = ?error,
+                                "failed to load saved analytics settings; using defaults"
+                            ),
+                        }
+                    }
+                }
+                Err(error) => {
+                    tracing::error!(error = ?error, "failed to initialize SQLite database");
+                }
+            }
             spawn_collector(app.handle().clone(), monitor);
             networking::spawn_collector(app.handle().clone(), network_monitor);
-            let db_dir = data_dir.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = database::init_database(&db_dir).await {
-                    tracing::error!(error = ?e, "failed to initialize sqlite database in background");
-                }
-            });
             tracing::info!("SysWatch window setup complete");
             Ok(())
         })

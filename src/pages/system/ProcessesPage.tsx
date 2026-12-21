@@ -155,7 +155,16 @@ function ProcessesContent({
           </span>
         </div>
 
-        <div aria-busy={loading} className="mt-4 overflow-x-auto rounded-lg border border-zinc-800/80">
+        <p className="mt-4 text-xs text-zinc-400 sm:hidden">
+          Scroll horizontally to view all process columns.
+        </p>
+        <div
+          role="region"
+          aria-label="Processes table; scroll horizontally to view all columns"
+          aria-busy={loading}
+          tabIndex={0}
+          className="mt-2 overflow-x-auto rounded-lg border border-zinc-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+        >
           <table className="w-full min-w-[780px] border-collapse text-left text-sm">
             <caption className="sr-only">
               Running processes sorted by {sort.key} {sort.direction === "asc" ? "ascending" : "descending"}
@@ -203,7 +212,20 @@ function ProcessesContent({
               {visible.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-3 py-8 text-center text-sm text-zinc-400">
-                    No processes match “{query.trim()}”.
+                    {query.trim() ? (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>No processes match “{query.trim()}”.</span>
+                        <button
+                          type="button"
+                          onClick={() => setQuery("")}
+                          className="rounded px-2 py-1 font-medium text-emerald-300 transition-colors hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                        >
+                          Clear filter
+                        </button>
+                      </div>
+                    ) : (
+                      "No processes were reported."
+                    )}
                   </td>
                 </tr>
               ) : (

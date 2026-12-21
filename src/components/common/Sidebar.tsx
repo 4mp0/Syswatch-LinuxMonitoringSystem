@@ -20,10 +20,10 @@ export function Sidebar() {
   }, [route]);
 
   return (
-    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-950">
-      <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
+    <aside className="flex h-full w-60 max-[720px]:w-16 shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-950">
+      <div className="flex items-center gap-2.5 px-4 pb-3 pt-4 max-[720px]:justify-center max-[720px]:px-2">
         <Logo className="h-8 w-8 shrink-0" />
-        <div className="min-w-0">
+        <div className="min-w-0 max-[720px]:hidden">
           <div className="text-sm font-semibold tracking-[0.2em] text-zinc-100">SYSWATCH</div>
           <div className="truncate text-[11px] text-zinc-400">System &amp; Network Observability</div>
         </div>
@@ -41,7 +41,7 @@ export function Sidebar() {
               {section.label ? (
                 <div
                   id={headingId}
-                  className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400"
+                  className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-400 max-[720px]:sr-only"
                 >
                   {section.label}
                 </div>
@@ -57,14 +57,15 @@ export function Sidebar() {
                         ref={active ? activeItemRef : undefined}
                         onClick={() => navigate(item.id)}
                         aria-current={active ? "page" : undefined}
-                        className={`${ITEM_BASE} ${active ? ITEM_ACTIVE : ITEM_IDLE}`}
+                        title={item.label}
+                       className={`${ITEM_BASE} ${active ? ITEM_ACTIVE : ITEM_IDLE} max-[720px]:justify-center max-[720px]:px-1`}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate max-[720px]:sr-only">{item.label}</span>
                         {!item.available ? (
                           <>
                             <span
-                              className="ml-auto rounded border border-zinc-800 bg-zinc-900 px-1 text-[11px] font-medium text-zinc-400"
+                              className="ml-auto rounded border border-zinc-800 bg-zinc-900 px-1 text-[11px] font-medium text-zinc-400 max-[720px]:hidden"
                               aria-hidden="true"
                             >
                               {item.milestone}
@@ -82,7 +83,7 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="border-t border-zinc-800/80 px-4 py-3">
+      <div className="border-t border-zinc-800/80 px-4 py-3 max-[720px]:hidden">
         <div className="flex items-center justify-between text-[11px] text-zinc-400">
           <span>Version</span>
           <span

@@ -256,7 +256,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Alerts",
         icon: Bell,
         milestone: "M6",
-        available: false,
+        available: true,
         summary: "Threshold-based health alerts with history and acknowledgement.",
       },
     ],
@@ -270,7 +270,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Settings",
         icon: Settings,
         milestone: "M6",
-        available: false,
+        available: true,
         summary: "Collection intervals, retention policies, alert thresholds and logging.",
       },
       {

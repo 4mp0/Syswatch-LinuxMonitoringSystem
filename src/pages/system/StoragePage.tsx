@@ -154,21 +154,31 @@ function StorageContent({ metrics }: { metrics: SystemMetrics }) {
         <MetricTile
           label="Total capacity"
           icon={<HardDrive className="h-3.5 w-3.5" aria-hidden="true" />}
-          value={formatBytes(aggregate.totalBytes)}
-          hint="Sum across mounted filesystems"
+          value={disks.length > 0 ? formatBytes(aggregate.totalBytes) : "—"}
+          hint={
+            disks.length > 0 ? "Sum across mounted filesystems" : "No mounted filesystems to report"
+          }
         />
         <MetricTile
           label="Used"
           icon={<HardDrive className="h-3.5 w-3.5" aria-hidden="true" />}
-          value={formatBytes(aggregate.usedBytes)}
-          hint={`${formatPercent(aggregate.usagePercent)} of total capacity`}
-          valueClassName={tone.text}
+          value={disks.length > 0 ? formatBytes(aggregate.usedBytes) : "—"}
+          hint={
+            disks.length > 0
+              ? `${formatPercent(aggregate.usagePercent)} of total capacity`
+              : "No mounted filesystems to report"
+          }
+          valueClassName={disks.length > 0 ? tone.text : "text-zinc-400"}
         />
         <MetricTile
           label="Available"
           icon={<HardDrive className="h-3.5 w-3.5" aria-hidden="true" />}
-          value={formatBytes(aggregate.availableBytes)}
-          hint="Free space across mounted filesystems"
+          value={disks.length > 0 ? formatBytes(aggregate.availableBytes) : "—"}
+          hint={
+            disks.length > 0
+              ? "Free space across mounted filesystems"
+              : "No mounted filesystems to report"
+          }
         />
       </div>
 

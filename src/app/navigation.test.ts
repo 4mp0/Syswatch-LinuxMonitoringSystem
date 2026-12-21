@@ -64,7 +64,7 @@ describe("navigation model", () => {
     }
   });
 
-  it("marks the implemented foundation, system and network routes as available", () => {
+  it("marks every implemented route as available", () => {
     const available = allItems()
       .filter(({ item }) => item.available)
       .map(({ item }) => item.id);
@@ -86,6 +86,8 @@ describe("navigation model", () => {
       "diagnostics.tracepath",
       "security.ports",
       "security.firewall",
+      "analytics.alerts",
+      "settings",
       "about",
     ]);
   });

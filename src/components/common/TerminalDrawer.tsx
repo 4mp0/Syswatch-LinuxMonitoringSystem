@@ -134,7 +134,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
   };
 
   return (
-    <div className="flex h-64 shrink-0 flex-col border-t border-zinc-800 bg-zinc-950">
+    <div id="terminal-drawer" role="region" aria-label="Embedded terminal" className="flex h-64 shrink-0 flex-col border-t border-zinc-800 bg-zinc-950">
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 px-4 bg-zinc-900/80">
         <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-emerald-400">
           <div className="flex items-center gap-1.5">

@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
+  AlertInfo,
+  AnalyticsHistoryPoint,
+  AppSettings,
   ConnectionInfo,
   DnsResult,
   DisksSnapshot,
@@ -127,4 +130,29 @@ export function executeTerminalCommand(command: string): Promise<string> {
 /** Checks whether OpenCode process is currently active and running. */
 export function isOpencodeRunning(): Promise<boolean> {
   return call<boolean>("is_opencode_running");
+}
+
+/** Retrieves persisted analytics alerts. */
+export function getAlerts(): Promise<AlertInfo[]> {
+  return call<AlertInfo[]>("get_alerts");
+}
+
+/** Returns persisted CPU and memory history for the requested trailing period. */
+export function getAnalyticsHistory(hours = 24): Promise<AnalyticsHistoryPoint[]> {
+  return call<AnalyticsHistoryPoint[]>("get_analytics_history", { hours });
+}
+
+/** Marks a persisted alert as acknowledged. */
+export function acknowledgeAlert(id: number): Promise<boolean> {
+  return call<boolean>("acknowledge_alert_command", { id });
+}
+
+/** Retrieves persisted analytics configuration. */
+export function getAnalyticsSettings(): Promise<AppSettings> {
+  return call<AppSettings>("get_analytics_settings");
+}
+
+/** Persists validated analytics configuration. */
+export function saveAnalyticsSettings(settings: AppSettings): Promise<AppSettings> {
+  return call<AppSettings>("save_analytics_settings", { settings });
 }

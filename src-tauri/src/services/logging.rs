@@ -1,9 +1,11 @@
 use std::path::Path;
 
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
+use tracing_subscriber::filter::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::Registry;
 
 use crate::config::AppConfig;
 use crate::services::system_info::stdout_is_terminal;
@@ -16,12 +18,24 @@ const MAX_LOG_FILES: usize = 14;
 pub struct LoggingGuard {
     _worker: Option<WorkerGuard>,
     file_logging_enabled: bool,
+    filter: Option<reload::Handle<EnvFilter, Registry>>,
 }
 
 impl LoggingGuard {
     /// Whether rolling log files are being written.
     pub fn file_logging_enabled(&self) -> bool {
         self.file_logging_enabled
+    }
+
+    /// Dynamically changes the active tracing filter when this process owns the
+    /// installed subscriber.
+    pub fn set_log_level(&self, level: &str) -> Result<(), String> {
+        let filter = EnvFilter::try_new(level).map_err(|error| error.to_string())?;
+        self.filter
+            .as_ref()
+            .ok_or_else(|| "the application tracing subscriber is not active".to_string())?
+            .reload(filter)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -44,10 +58,11 @@ pub fn init(config: &AppConfig) -> LoggingGuard {
 
     // The file layer's subscriber type is inferred from the layered stack, so the
     // concrete (non-boxed) layer is constructed inside each branch.
+    let (filter_layer, filter_handle) = reload::Layer::new(filter);
     let (result, worker) = match create_file_writer(&config.log_dir) {
         Ok((writer, guard)) => {
             let result = tracing_subscriber::registry()
-                .with(filter)
+                .with(filter_layer)
                 .with(stdout_layer)
                 .with(
                     tracing_subscriber::fmt::layer()
@@ -61,7 +76,7 @@ pub fn init(config: &AppConfig) -> LoggingGuard {
         Err(error) => {
             eprintln!("SysWatch: file logging disabled ({error})");
             let result = tracing_subscriber::registry()
-                .with(filter)
+                .with(filter_layer)
                 .with(stdout_layer)
                 .try_init();
             (result, None)
@@ -70,7 +85,8 @@ pub fn init(config: &AppConfig) -> LoggingGuard {
 
     // File logging only counts as enabled when both the writer was created and
     // the subscriber that owns its layer was installed successfully.
-    let file_logging_enabled = result.is_ok() && worker.is_some();
+    let subscriber_installed = result.is_ok();
+    let file_logging_enabled = subscriber_installed && worker.is_some();
     if let Err(error) = result {
         eprintln!("SysWatch: tracing subscriber already initialised ({error})");
     }
@@ -78,6 +94,7 @@ pub fn init(config: &AppConfig) -> LoggingGuard {
     LoggingGuard {
         _worker: worker,
         file_logging_enabled,
+        filter: subscriber_installed.then_some(filter_handle),
     }
 }
 
@@ -117,7 +134,52 @@ fn create_private_dir(log_dir: &Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
     use super::*;
+
+    #[derive(Clone)]
+    struct TestWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for TestWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0
+                .lock()
+                .expect("test output lock")
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn reload_handle_changes_active_filter_without_rebuilding_subscriber() {
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let (filter_layer, filter_handle) = reload::Layer::new(EnvFilter::new("info"));
+        let writer_output = Arc::clone(&output);
+        let subscriber = tracing_subscriber::registry().with(filter_layer).with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(move || TestWriter(Arc::clone(&writer_output))),
+        );
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::debug!(target: "syswatch_reload_test", "hidden before reload");
+            filter_handle
+                .reload(EnvFilter::try_new("debug").expect("valid filter"))
+                .expect("reloads the active filter");
+            tracing::debug!(target: "syswatch_reload_test", "visible after reload");
+        });
+
+        let contents = String::from_utf8(output.lock().expect("test output lock").clone())
+            .expect("writer captured UTF-8 logs");
+        assert!(!contents.contains("hidden before reload"), "{contents}");
+        assert!(contents.contains("visible after reload"), "{contents}");
+    }
 
     #[test]
     fn file_layer_writes_structured_events() {
