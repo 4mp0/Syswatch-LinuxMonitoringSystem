@@ -9,7 +9,7 @@ export function TopBar() {
   const entry = findNavEntry(route);
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-zinc-950/80 px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur px-6">
       <div className="flex min-w-0 items-baseline gap-2.5">
         <h1
           id="page-title"
