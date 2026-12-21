@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppInfo, HealthStatus } from "../types";
+
+const invoke = vi.fn();
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+}));
+
+import { getAppInfo, getHealth } from "./backend";
+import { BackendError } from "./errors";
+
+const sampleInfo: AppInfo = {
+  name: "SysWatch",
+  version: "0.1.0",
+  tauriVersion: "2.13.1",
+  hostname: "workstation",
+  osName: "Arch Linux",
+  kernelVersion: "6.18.0-arch",
+  architecture: "x86_64",
+  uptimeSeconds: 3_600,
+  backendStartedAtUnix: 1_700_000_000,
+  logDirectory: "/home/user/.local/state/syswatch/logs",
+};
+
+const sampleHealth: HealthStatus = { status: "ok", backendUptimeSeconds: 12 };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+describe("backend IPC wrapper", () => {
+  it("invokes get_app_info and returns the payload", async () => {
+    invoke.mockResolvedValue(sampleInfo);
+
+    await expect(getAppInfo()).resolves.toEqual(sampleInfo);
+    expect(invoke).toHaveBeenCalledWith("get_app_info", undefined);
+  });
+
+  it("invokes get_health and returns the payload", async () => {
+    invoke.mockResolvedValue(sampleHealth);
+
+    await expect(getHealth()).resolves.toEqual(sampleHealth);
+    expect(invoke).toHaveBeenCalledWith("get_health", undefined);
+  });
+
+  it("wraps structured invoke failures in BackendError", async () => {
+    invoke.mockRejectedValue({ code: "system_info_error", message: "cannot read /proc/uptime" });
+
+    const error = await getAppInfo().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(BackendError);
+    expect(error).toMatchObject({
+      code: "system_info_error",
+      message: "cannot read /proc/uptime",
+    });
+  });
+
+  it("wraps unexpected invoke failures in BackendError", async () => {
+    invoke.mockRejectedValue(new Error("ipc channel closed"));
+
+    await expect(getHealth()).rejects.toMatchObject({
+      code: "unexpected_error",
+      message: "ipc channel closed",
+    });
+  });
+});

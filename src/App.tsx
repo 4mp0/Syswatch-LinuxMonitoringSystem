@@ -1,0 +1,86 @@
+import { useEffect, useRef } from "react";
+import { findNavEntry } from "./app/navigation";
+import { ErrorBoundary } from "./components/common/ErrorBoundary";
+import { Sidebar } from "./components/common/Sidebar";
+import { TopBar } from "./components/common/TopBar";
+import { AboutPage } from "./pages/AboutPage";
+import { ComingSoonPage } from "./pages/ComingSoonPage";
+import { OverviewPage } from "./pages/OverviewPage";
+import { useAppStore } from "./stores/useAppStore";
+import { healthLabel } from "./utils/health";
+
+function RouteView() {
+  const route = useAppStore((state) => state.route);
+
+  switch (route) {
+    case "overview":
+      return <OverviewPage />;
+    case "about":
+      return <AboutPage />;
+    default:
+      return <ComingSoonPage route={route} />;
+  }
+}
+
+function describeBackend(status: string, health: ReturnType<typeof useAppStore.getState>["health"]) {
+  if (status === "error") {
+    return "Backend unreachable";
+  }
+  if (status === "ready" && health) {
+    return healthLabel(health.status);
+  }
+  if (status === "loading") {
+    return "Connecting to backend";
+  }
+  return "";
+}
+
+export default function App() {
+  const bootstrap = useAppStore((state) => state.bootstrap);
+  const route = useAppStore((state) => state.route);
+  const status = useAppStore((state) => state.status);
+  const health = useAppStore((state) => state.health);
+  const pageLabel = findNavEntry(route)?.item.label ?? "SysWatch";
+  const previousRoute = useRef(route);
+
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
+  // Client-side routing has no URL: keep the window title in sync and move
+  // focus to the page heading so assistive tech announces the new view.
+  useEffect(() => {
+    document.title = pageLabel === "SysWatch" ? "SysWatch" : `${pageLabel} — SysWatch`;
+  }, [pageLabel]);
+
+  useEffect(() => {
+    if (previousRoute.current === route) {
+      return;
+    }
+    previousRoute.current = route;
+    document.getElementById("page-title")?.focus();
+  }, [route]);
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-3 focus:py-1.5 focus:text-sm focus:font-medium focus:text-zinc-950"
+      >
+        Skip to main content
+      </a>
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-6 py-6 focus:outline-none">
+          <ErrorBoundary>
+            <RouteView />
+          </ErrorBoundary>
+        </main>
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {describeBackend(status, health)}
+      </div>
+    </div>
+  );
+}
