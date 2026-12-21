@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   MemoryStick,
   Network,
-  Thermometer,
   Timer,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -50,7 +49,6 @@ interface LiveMetric {
  * collector lands.
  */
 const PLANNED_METRICS: PlannedMetric[] = [
-  { label: "CPU temperature", icon: Thermometer, milestone: "M7", hint: "hwmon sensor readings" },
   { label: "Recent alerts", icon: AlertTriangle, milestone: "M6", hint: "Threshold-based health alerts" },
 ];
 

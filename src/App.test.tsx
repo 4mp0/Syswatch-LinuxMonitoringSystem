@@ -22,6 +22,7 @@ const getProcesses = vi.fn<() => Promise<ProcessesSnapshot>>();
 const refreshDisks = vi.fn<() => Promise<DisksSnapshot>>();
 const getNetworkMetrics = vi.fn<() => Promise<NetworkSnapshot | null>>();
 const getNetworkHistory = vi.fn<() => Promise<NetworkHistory>>();
+const getSensors = vi.fn().mockResolvedValue([]);
 const listen = vi.fn();
 const unlisten = vi.fn();
 
@@ -34,6 +35,7 @@ vi.mock("./services/backend", () => ({
   refreshDisks: () => refreshDisks(),
   getNetworkMetrics: () => getNetworkMetrics(),
   getNetworkHistory: () => getNetworkHistory(),
+  getSensors: () => getSensors(),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -325,8 +327,6 @@ describe("App shell", () => {
     expect(text).toContain("12.5%");
     expect(text).toContain("50.0%");
     expect(text).toContain("40.0%");
-    expect(text).toContain("CPU temperature");
-    expect(text).toContain("planned for Milestone 7 — Hardware & Optimization");
     expect(text).toContain("Download");
     expect(text).toContain("10.0 KiB/s");
     expect(text).toContain("Upload");
@@ -525,11 +525,11 @@ describe("App shell", () => {
   it("renders a planned-module page with its milestone and can return to Overview", async () => {
     await renderApp();
 
-    await clickButton("Sensors");
+    await clickButton("Alerts");
 
     let text = container.textContent ?? "";
-    expect(text).toContain("Hardware temperatures and fan speeds discovered through hwmon.");
-    expect(text).toContain("Milestone 7 — Hardware & Optimization");
+    expect(text).toContain("Threshold-based health alerts with history and acknowledgement.");
+    expect(text).toContain("Milestone 6 — Database & Analytics");
     expect(text).toContain("Back to Overview");
 
     await clickButton("Back to Overview");
@@ -554,7 +554,7 @@ describe("App shell", () => {
       );
     }
 
-    expect(unavailable).toHaveLength(3);
+    expect(unavailable).toHaveLength(2);
     await clickButton("Back to Overview");
     expect(container.textContent).toContain("System overview");
   });

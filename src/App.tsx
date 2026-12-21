@@ -17,6 +17,7 @@ import { FirewallPage, ListeningPortsPage } from "./pages/security";
 import { CpuPage } from "./pages/system/CpuPage";
 import { MemoryPage } from "./pages/system/MemoryPage";
 import { ProcessesPage } from "./pages/system/ProcessesPage";
+import { SensorsPage } from "./pages/system/SensorsPage";
 import { StoragePage } from "./pages/system/StoragePage";
 import {
   DnsPage,
@@ -42,6 +43,8 @@ function RouteView() {
       return <StoragePage />;
     case "system.processes":
       return <ProcessesPage />;
+    case "system.sensors":
+      return <SensorsPage />;
     case "network.interfaces":
       return <InterfacesPage />;
     case "network.traffic":

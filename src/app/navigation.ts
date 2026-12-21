@@ -136,7 +136,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Sensors",
         icon: Thermometer,
         milestone: "M7",
-        available: false,
+        available: true,
         summary: "Hardware temperatures and fan speeds discovered through hwmon.",
       },
     ],

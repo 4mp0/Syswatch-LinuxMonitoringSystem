@@ -1,7 +1,8 @@
 use tauri::State;
 
 use crate::errors::AppResult;
-use crate::models::{DisksSnapshot, MetricsHistory, ProcessesSnapshot, SystemMetrics};
+use crate::models::{DisksSnapshot, MetricsHistory, ProcessesSnapshot, SensorInfo, SystemMetrics};
+use crate::monitoring::get_hw_sensors;
 use crate::services::state::AppState;
 
 /// Latest CPU, memory and disk snapshots. Returns `None` until the first
@@ -47,4 +48,10 @@ pub fn refresh_disks(state: State<'_, AppState>) -> AppResult<DisksSnapshot> {
     let snapshot = state.monitor().refresh_disks()?;
     tracing::debug!(disks = snapshot.disks.len(), "refreshed disk snapshot");
     Ok(snapshot)
+}
+
+/// Discovers hardware sensors and temperatures.
+#[tauri::command(async)]
+pub async fn get_sensors() -> Vec<SensorInfo> {
+    get_hw_sensors().await
 }

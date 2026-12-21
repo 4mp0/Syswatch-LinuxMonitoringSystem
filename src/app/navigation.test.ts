@@ -74,6 +74,7 @@ describe("navigation model", () => {
       "system.memory",
       "system.storage",
       "system.processes",
+      "system.sensors",
       "network.interfaces",
       "network.traffic",
       "network.connections",

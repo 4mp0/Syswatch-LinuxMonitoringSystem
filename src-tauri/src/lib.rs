@@ -1,5 +1,6 @@
 mod commands;
 mod config;
+mod database;
 mod diagnostics;
 mod errors;
 mod models;
@@ -47,6 +48,7 @@ pub fn run() {
             commands::system::get_metrics_history,
             commands::system::get_processes,
             commands::system::refresh_disks,
+            commands::system::get_sensors,
             commands::network::get_network_metrics,
             commands::network::get_network_history,
             commands::diagnostics::ping_target,
@@ -73,6 +75,12 @@ pub fn run() {
             }
             spawn_collector(app.handle().clone(), monitor);
             networking::spawn_collector(app.handle().clone(), network_monitor);
+            let db_dir = data_dir.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = database::init_database(&db_dir).await {
+                    tracing::error!(error = ?e, "failed to initialize sqlite database in background");
+                }
+            });
             tracing::info!("SysWatch window setup complete");
             Ok(())
         })

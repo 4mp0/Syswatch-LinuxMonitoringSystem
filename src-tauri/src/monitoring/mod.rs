@@ -2,6 +2,9 @@ pub mod cpu;
 pub mod disk;
 pub mod memory;
 pub mod processes;
+pub mod sensors;
+
+pub use sensors::get_hw_sensors;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};

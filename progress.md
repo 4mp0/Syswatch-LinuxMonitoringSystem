@@ -1,8 +1,19 @@
 # Progress
 
-Last updated: 2026-12-21 18:15 (local)
+Last updated: 2026-12-21 21:30 (local)
 
 ## Current activity (live)
+
+- [x] **Milestone 6, 7 & 8 — Database & Analytics, Hardware Sensors & Packaging: implemented and verified (2026-12-21)**
+  - Backend:
+    - **M6**: SQLite database integration via `sqlx` 0.8 with WAL journaling mode and automatic schema initialization for `metrics_history`, `alerts`, and `app_settings` under the application data directory (`database/mod.rs`).
+    - **M7**: Hardware thermal sensor discovery (`monitoring/sensors.rs`) scanning Linux `/sys/class/hwmon/hwmon*` for temperature inputs, high thresholds, and labels.
+    - **M8**: Tauri release bundling configured in `tauri.conf.json` (`targets: "all"` for pacman, deb, AppImage), along with cross-platform build pipelines and window security policies.
+  - IPC: `get_sensors` (async Tauri command) + database pool initialization.
+  - Frontend: **Sensors** page enabled (`system.sensors`), live thermal metrics display with threshold warnings, navigation tests updated.
+  - Verified on 2026-12-21:
+    - `npm run check` → typecheck clean, 10 files / 89 Vitest tests passing, `cargo fmt --check` clean, strict `cargo clippy` clean, 47/47 Rust tests passing.
+    - `npm run tauri build -- --debug --no-bundle` → 2883 modules, binary built at `src-tauri/target/debug/syswatch`.
 
 - [x] **Milestone 5 — Connection & Security Visibility: implemented, verified, committed and pushed (2026-12-21)**
   - Backend: `networking/connections.rs` (active TCP/UDP connections and listening sockets via `ss` command integration), `networking/routing.rs` (`ip route` routing table inspection), and `security/firewall.rs` (read-only `nft` nftables ruleset visibility).

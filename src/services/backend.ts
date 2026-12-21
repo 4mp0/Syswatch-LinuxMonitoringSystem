@@ -14,6 +14,7 @@ import type {
   PingResult,
   ProcessesSnapshot,
   RouteInfo,
+  SensorInfo,
   SystemMetrics,
   TcpResult,
   TracepathResult,
@@ -56,6 +57,11 @@ export function getProcesses(): Promise<ProcessesSnapshot> {
 /** Forces a disk list / I/O refresh and returns the new snapshot. */
 export function refreshDisks(): Promise<DisksSnapshot> {
   return call<DisksSnapshot>("refresh_disks");
+}
+
+/** Discovers hardware sensors and temperatures. */
+export function getSensors(): Promise<SensorInfo[]> {
+  return call<SensorInfo[]>("get_sensors");
 }
 
 /** Latest network interfaces, counters and throughput, or `null` before the first sample. */
