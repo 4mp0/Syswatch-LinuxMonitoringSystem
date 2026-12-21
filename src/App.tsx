@@ -102,7 +102,7 @@ export default function App() {
   }, [route]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-full w-full overflow-hidden bg-zinc-950 text-zinc-100">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-emerald-500 focus:px-3 focus:py-1.5 focus:text-sm focus:font-medium focus:text-zinc-950"
