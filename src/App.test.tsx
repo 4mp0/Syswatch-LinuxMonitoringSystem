@@ -554,7 +554,7 @@ describe("App shell", () => {
       );
     }
 
-    expect(unavailable).toHaveLength(7);
+    expect(unavailable).toHaveLength(3);
     await clickButton("Back to Overview");
     expect(container.textContent).toContain("System overview");
   });

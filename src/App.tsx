@@ -8,8 +8,11 @@ import { useSystemFeed } from "./hooks/useSystemFeed";
 import { AboutPage } from "./pages/AboutPage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ConnectionsPage } from "./pages/network/ConnectionsPage";
 import { InterfacesPage } from "./pages/network/InterfacesPage";
+import { RoutingPage } from "./pages/network/RoutingPage";
 import { TrafficPage } from "./pages/network/TrafficPage";
+import { FirewallPage, ListeningPortsPage } from "./pages/security";
 import { CpuPage } from "./pages/system/CpuPage";
 import { MemoryPage } from "./pages/system/MemoryPage";
 import { ProcessesPage } from "./pages/system/ProcessesPage";
@@ -42,6 +45,14 @@ function RouteView() {
       return <InterfacesPage />;
     case "network.traffic":
       return <TrafficPage />;
+    case "network.connections":
+      return <ConnectionsPage />;
+    case "network.routing":
+      return <RoutingPage />;
+    case "security.ports":
+      return <ListeningPortsPage />;
+    case "security.firewall":
+      return <FirewallPage />;
     case "diagnostics.ping":
       return <PingPage />;
     case "diagnostics.dns":

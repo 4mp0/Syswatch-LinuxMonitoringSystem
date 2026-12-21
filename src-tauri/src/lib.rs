@@ -5,6 +5,7 @@ mod errors;
 mod models;
 mod monitoring;
 mod networking;
+mod security;
 mod services;
 
 use std::sync::Arc;
@@ -53,6 +54,10 @@ pub fn run() {
             commands::diagnostics::tcp_test,
             commands::diagnostics::http_check,
             commands::diagnostics::tracepath_target,
+            commands::security::list_connections,
+            commands::security::list_listening_ports,
+            commands::security::list_routing_table,
+            commands::security::firewall_status,
         ])
         .setup(move |app| {
             // Create the data directory now; Milestone 6 stores the SQLite

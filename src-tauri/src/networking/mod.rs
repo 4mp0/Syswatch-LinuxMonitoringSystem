@@ -1,5 +1,10 @@
+pub mod connections;
 pub mod interfaces;
+pub mod routing;
 pub mod traffic;
+
+pub use connections::{get_connections, get_listening_ports};
+pub use routing::get_routing_table;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};

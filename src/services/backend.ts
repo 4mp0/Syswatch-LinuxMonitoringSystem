@@ -1,15 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
+  ConnectionInfo,
   DnsResult,
   DisksSnapshot,
+  FirewallStatus,
   HealthStatus,
   HttpResult,
+  ListeningPortInfo,
   MetricsHistory,
   NetworkHistory,
   NetworkSnapshot,
   PingResult,
   ProcessesSnapshot,
+  RouteInfo,
   SystemMetrics,
   TcpResult,
   TracepathResult,
@@ -87,4 +91,24 @@ export function httpCheck(url: string, timeoutSecs?: number): Promise<HttpResult
 /** Traces the network route to a target destination. */
 export function tracepathTarget(target: string): Promise<TracepathResult> {
   return call<TracepathResult>("tracepath_target", { target });
+}
+
+/** Lists active network connections. */
+export function listConnections(): Promise<ConnectionInfo[]> {
+  return call<ConnectionInfo[]>("list_connections");
+}
+
+/** Lists listening network ports and bound services. */
+export function listListeningPorts(): Promise<ListeningPortInfo[]> {
+  return call<ListeningPortInfo[]>("list_listening_ports");
+}
+
+/** Lists the system routing table. */
+export function listRoutingTable(): Promise<RouteInfo[]> {
+  return call<RouteInfo[]>("list_routing_table");
+}
+
+/** Checks firewall / nftables status and ruleset summary. */
+export function firewallStatus(): Promise<FirewallStatus> {
+  return call<FirewallStatus>("firewall_status");
 }

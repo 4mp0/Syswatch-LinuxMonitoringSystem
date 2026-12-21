@@ -76,11 +76,15 @@ describe("navigation model", () => {
       "system.processes",
       "network.interfaces",
       "network.traffic",
+      "network.connections",
+      "network.routing",
       "diagnostics.ping",
       "diagnostics.dns",
       "diagnostics.tcp",
       "diagnostics.http",
       "diagnostics.tracepath",
+      "security.ports",
+      "security.firewall",
       "about",
     ]);
   });
