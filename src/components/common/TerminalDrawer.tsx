@@ -1,4 +1,4 @@
-import { Terminal as TerminalIcon, X, Trash2, Send, Loader2 } from "lucide-react";
+import { Terminal as TerminalIcon, X, Trash2, Send, Loader2, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { executeTerminalCommand } from "../../services/backend";
 
@@ -19,12 +19,13 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
   const [history, setHistory] = useState<TerminalEntry[]>([
     {
       command: "syswatch --welcome",
-      output: "SysWatch Embedded Terminal ready. Type any shell command (e.g. 'uname -a', 'ip a', 'ping -c 2 1.1.1.1').",
+      output: "SysWatch Embedded Terminal ready. Type any shell command (e.g. 'uname -a', 'ip a', 'opencode', 'ping').",
       isError: false,
       timestamp: new Date().toLocaleTimeString(),
     },
   ]);
   const [running, setRunning] = useState(false);
+  const [activeCommand, setActiveCommand] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -42,8 +43,8 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
     return null;
   }
 
-  const handleRun = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRun = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     const cmd = input.trim();
     if (!cmd || running) return;
 
@@ -55,6 +56,7 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
 
     setInput("");
     setRunning(true);
+    setActiveCommand(cmd);
     const time = new Date().toLocaleTimeString();
 
     try {
@@ -65,6 +67,27 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
       setHistory((prev) => [...prev, { command: cmd, output: errorMsg, isError: true, timestamp: time }]);
     } finally {
       setRunning(false);
+      setActiveCommand(null);
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "c" && running) {
+      e.preventDefault();
+      // Handle keyboard interruption (Ctrl+C)
+      setRunning(false);
+      const time = new Date().toLocaleTimeString();
+      setHistory((prev) => [
+        ...prev,
+        {
+          command: activeCommand ?? "command",
+          output: "^C (Process interrupted by user)",
+          isError: true,
+          timestamp: time,
+        },
+      ]);
+      setActiveCommand(null);
       inputRef.current?.focus();
     }
   };
@@ -75,8 +98,37 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
           <TerminalIcon className="h-4 w-4" aria-hidden="true" />
           SysWatch Terminal
+          {running && (
+            <span className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-mono normal-case text-emerald-300">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Running: <span className="font-bold">{activeCommand}</span>
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
+          {running && (
+            <button
+              type="button"
+              onClick={() => {
+                setRunning(false);
+                setHistory((prev) => [
+                  ...prev,
+                  {
+                    command: activeCommand ?? "command",
+                    output: "^C (Process terminated by user)",
+                    isError: true,
+                    timestamp: new Date().toLocaleTimeString(),
+                  },
+                ]);
+                setActiveCommand(null);
+              }}
+              title="Interrupt running process (Ctrl+C)"
+              className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-2 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/30"
+            >
+              <Square className="h-3 w-3 fill-current" />
+              Interrupt
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setHistory([])}
@@ -119,7 +171,8 @@ export function TerminalDrawer({ isOpen, onClose }: TerminalDrawerProps) {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Enter shell command (e.g. uname -a, ip a, ping...)"
+          onKeyDown={handleKeyDown}
+          placeholder="Enter shell command (e.g. opencode, uname -a, ip a)..."
           disabled={running}
           className="flex-1 bg-transparent font-mono text-xs text-zinc-100 placeholder-zinc-600 focus:outline-none"
         />
