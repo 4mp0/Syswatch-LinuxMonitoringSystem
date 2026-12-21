@@ -19,8 +19,8 @@ pub struct AppInfo {
 /// Coarse backend health classification.
 ///
 /// All three levels are part of the IPC contract consumed by the frontend.
-/// The Milestone 1 backend only reports `Ok`; later milestones construct
-/// `Degraded` and `Unhealthy` when subsystems fail.
+/// The backend currently reports `Ok`; later milestones construct `Degraded`
+/// and `Unhealthy` when subsystems fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 #[allow(dead_code)]

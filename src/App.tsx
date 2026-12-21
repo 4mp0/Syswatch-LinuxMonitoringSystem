@@ -3,9 +3,14 @@ import { findNavEntry } from "./app/navigation";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { Sidebar } from "./components/common/Sidebar";
 import { TopBar } from "./components/common/TopBar";
+import { useSystemFeed } from "./hooks/useSystemFeed";
 import { AboutPage } from "./pages/AboutPage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { CpuPage } from "./pages/system/CpuPage";
+import { MemoryPage } from "./pages/system/MemoryPage";
+import { ProcessesPage } from "./pages/system/ProcessesPage";
+import { StoragePage } from "./pages/system/StoragePage";
 import { useAppStore } from "./stores/useAppStore";
 import { healthLabel } from "./utils/health";
 
@@ -15,6 +20,14 @@ function RouteView() {
   switch (route) {
     case "overview":
       return <OverviewPage />;
+    case "system.cpu":
+      return <CpuPage />;
+    case "system.memory":
+      return <MemoryPage />;
+    case "system.storage":
+      return <StoragePage />;
+    case "system.processes":
+      return <ProcessesPage />;
     case "about":
       return <AboutPage />;
     default:
@@ -42,6 +55,8 @@ export default function App() {
   const health = useAppStore((state) => state.health);
   const pageLabel = findNavEntry(route)?.item.label ?? "SysWatch";
   const previousRoute = useRef(route);
+
+  useSystemFeed();
 
   useEffect(() => {
     void bootstrap();

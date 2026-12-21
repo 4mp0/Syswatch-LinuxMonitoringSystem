@@ -48,7 +48,7 @@ function AboutContent({ appInfo, health }: { appInfo: AppInfo; health: HealthSta
           <DetailRow label="Name" value={appInfo.name} />
           <DetailRow label="Version" value={appInfo.version} mono />
           <DetailRow label="Tauri runtime" value={appInfo.tauriVersion} mono />
-          <DetailRow label="Build stage" value="Milestone 1 — Desktop Foundation" />
+          <DetailRow label="Build stage" value="Milestone 2 — System Monitoring" />
         </dl>
       </Card>
 

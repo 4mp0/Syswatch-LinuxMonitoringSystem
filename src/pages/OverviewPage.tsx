@@ -12,28 +12,36 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { milestoneLabel } from "../app/navigation";
+import { ErrorBanner } from "../components/common/ErrorBanner";
 import { PageGuard } from "../components/common/PageGuard";
 import { useNow } from "../hooks/useNow";
 import { useAppStore } from "../stores/useAppStore";
+import { useSystemStore } from "../stores/useSystemStore";
 import type { AppInfo } from "../types";
 import { formatUptime } from "../utils/format";
+import { aggregateDisks, formatBytes, formatPercent, usageTone } from "../utils/system";
 
 interface PlannedMetric {
   label: string;
   icon: LucideIcon;
-  milestone: "M2" | "M3" | "M6" | "M7";
+  milestone: "M3" | "M6" | "M7";
   hint: string;
 }
 
+interface LiveMetric {
+  label: string;
+  icon: LucideIcon;
+  value: string;
+  hint: string;
+  tone?: string;
+}
+
 /**
- * Dashboard metric slots defined by the specification. Each one is backed by
- * a real collector once its milestone lands; until then it renders an explicit
- * pending state rather than fabricated values.
+ * Dashboard metric slots that are delivered by later milestones. They render
+ * an explicit pending state rather than fabricated values until their
+ * collector lands.
  */
 const PLANNED_METRICS: PlannedMetric[] = [
-  { label: "CPU utilisation", icon: Cpu, milestone: "M2", hint: "Overall and per-core usage" },
-  { label: "Memory usage", icon: MemoryStick, milestone: "M2", hint: "RAM and swap consumption" },
-  { label: "Storage usage", icon: HardDrive, milestone: "M2", hint: "Disk capacity and I/O" },
   { label: "CPU temperature", icon: Thermometer, milestone: "M7", hint: "hwmon sensor readings" },
   { label: "Download", icon: ArrowDown, milestone: "M3", hint: "Real-time inbound throughput" },
   { label: "Upload", icon: ArrowUp, milestone: "M3", hint: "Real-time outbound throughput" },
@@ -67,11 +75,71 @@ function PlannedMetricCard({ label, icon: Icon, milestone, hint }: PlannedMetric
   );
 }
 
+function LiveMetricCard({ label, icon: Icon, value, hint, tone = "text-zinc-50" }: LiveMetric) {
+  return (
+    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <Icon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+        {label}
+      </div>
+      <div
+        className={`mt-3 truncate font-mono text-2xl font-semibold tabular-nums ${tone}`}
+        title={value}
+      >
+        {value}
+      </div>
+      <p className="mt-1 text-xs text-zinc-400">{hint}</p>
+    </div>
+  );
+}
+
 function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
   const fetchedAt = useAppStore((state) => state.fetchedAt);
+  const metrics = useSystemStore((state) => state.metrics);
+  const feedStatus = useSystemStore((state) => state.feedStatus);
+  const feedError = useSystemStore((state) => state.feedError);
+  const retryFeed = useSystemStore((state) => state.retryFeed);
   const now = useNow(1_000);
   const elapsedSinceFetch = fetchedAt ? Math.max(0, Math.floor((now - fetchedAt) / 1_000)) : 0;
   const uptime = formatUptime(appInfo.uptimeSeconds + elapsedSinceFetch);
+
+  const pendingHint =
+    feedStatus === "error" ? "Live metrics unavailable" : "Waiting for the first sample…";
+
+  const storage = metrics ? aggregateDisks(metrics.disks.disks) : null;
+  const liveMetrics: LiveMetric[] = [
+    {
+      label: "CPU utilisation",
+      icon: Cpu,
+      value: metrics ? formatPercent(metrics.cpu.usagePercent) : "—",
+      hint: metrics
+        ? `${metrics.cpu.logicalCores} logical cores · load ${metrics.cpu.loadAverage.one.toFixed(2)}`
+        : pendingHint,
+      tone: metrics ? usageTone(metrics.cpu.usagePercent).text : "text-zinc-400",
+    },
+    {
+      label: "Memory usage",
+      icon: MemoryStick,
+      value: metrics ? formatPercent(metrics.memory.usedPercent) : "—",
+      hint: metrics
+        ? `${formatBytes(metrics.memory.usedBytes)} of ${formatBytes(metrics.memory.totalBytes)}`
+        : pendingHint,
+      tone: metrics ? usageTone(metrics.memory.usedPercent).text : "text-zinc-400",
+    },
+    {
+      label: "Storage usage",
+      icon: HardDrive,
+      value: storage && storage.count > 0 ? formatPercent(storage.usagePercent) : "—",
+      hint:
+        storage && storage.count > 0
+          ? `${formatBytes(storage.usedBytes)} of ${formatBytes(storage.totalBytes)} · ${storage.count} ${storage.count === 1 ? "filesystem" : "filesystems"}`
+          : metrics
+            ? "No mounted filesystems reported"
+            : pendingHint,
+      tone:
+        storage && storage.count > 0 ? usageTone(storage.usagePercent).text : "text-zinc-400",
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -99,12 +167,24 @@ function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
         </div>
       </section>
 
+      {feedStatus === "error" ? (
+        <ErrorBanner
+          message={feedError?.message ?? "Live system metrics are unavailable."}
+          onRetry={retryFeed}
+        />
+      ) : null}
+
       <section aria-label="Resource and network metrics">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">At a glance</h2>
-          <span className="text-xs text-zinc-400">Metric collectors arrive with Milestones 2–7</span>
+          <span className="text-xs text-zinc-400">
+            System metrics update every second · network, sensors and alerts arrive with later milestones
+          </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {liveMetrics.map((metric) => (
+            <LiveMetricCard key={metric.label} {...metric} />
+          ))}
           {PLANNED_METRICS.map((metric) => (
             <PlannedMetricCard key={metric.label} {...metric} />
           ))}

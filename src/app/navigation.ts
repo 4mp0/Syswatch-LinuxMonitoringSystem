@@ -104,7 +104,7 @@ export const NAVIGATION: NavSection[] = [
         label: "CPU",
         icon: Cpu,
         milestone: "M2",
-        available: false,
+        available: true,
         summary: "Overall and per-core utilisation, frequency, load averages and usage history.",
       },
       {
@@ -112,7 +112,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Memory",
         icon: MemoryStick,
         milestone: "M2",
-        available: false,
+        available: true,
         summary: "RAM and swap consumption, cache usage and memory history.",
       },
       {
@@ -120,7 +120,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Storage",
         icon: HardDrive,
         milestone: "M2",
-        available: false,
+        available: true,
         summary: "Disks, partitions, mounted filesystems and I/O statistics.",
       },
       {
@@ -128,7 +128,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Processes",
         icon: ListTree,
         milestone: "M2",
-        available: false,
+        available: true,
         summary: "Running processes with CPU, memory, parentage and process state.",
       },
       {

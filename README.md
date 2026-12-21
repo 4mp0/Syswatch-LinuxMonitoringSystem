@@ -6,11 +6,12 @@ system monitoring, network diagnostics and security visibility in one lightweigh
 Built with **Tauri 2**, **Rust**, **React**, **TypeScript**, **Tailwind CSS** and (starting with
 Milestone 6) **SQLite**.
 
-> **Current status: Milestone 1 — Desktop Foundation.**
-> The application shell, navigation, backend/frontend IPC, shared backend state and structured
-> logging are implemented and verified (unit tests, lint/format checks and a debug-binary smoke
-> test on Wayland). Metric collectors (CPU, memory, storage, network, sensors) are not implemented
-> yet and are shown explicitly as *not yet collected* in the UI — no fabricated data is displayed.
+> **Current status: Milestone 2 — System Monitoring.**
+> The application shell, navigation, IPC, logging, and a background Linux system monitor are
+> implemented and verified (unit tests, lint/format checks and a debug-binary smoke test on
+> Wayland). CPU, memory, storage and processes pages show live data from `sysinfo` and `/proc`.
+> Network, diagnostics, hardware sensors and alerts are not implemented yet and are shown
+> explicitly as *not yet collected* in the UI — no fabricated data is displayed.
 > Live verification evidence and open items are tracked in [`progress.md`](./progress.md).
 
 See [`SPECIFICATION.md`](./SPECIFICATION.md) for the full product specification,
@@ -19,25 +20,42 @@ See [`SPECIFICATION.md`](./SPECIFICATION.md) for the full product specification,
 
 ---
 
-## What works today (Milestone 1)
+## What works today (Milestones 1–2)
 
 - Native Tauri 2 desktop window (`SysWatch`) with a dark, accessible shell:
   skip-to-content link, focus moved to the page heading on navigation, window title kept in sync,
   persistent polite live region for backend status, WCAG AA text contrast and reduced-motion
   support.
 - Full sidebar navigation covering every section in the specification (Overview, System, Network,
-  Diagnostics, Security, Analytics, Settings, About).
+  Diagnostics, Security, Analytics, Settings, About); the Overview and four System pages are live.
+- Background Linux monitor using `sysinfo` on Tauri's async runtime:
+  - CPU model/vendor, logical and physical cores, frequency, overall and per-core utilisation,
+    1/5/15-minute load averages.
+  - RAM (total, used, available, free, cached where reported) and swap utilisation.
+  - Mounted disks and partitions with filesystem, mount point, capacity, flags, cumulative I/O
+    and read/write rates refreshed every 10 seconds.
+  - Process list refreshed at most every 2 seconds with PID, name, CPU %, memory, state, parent
+    process and runtime.
+  - In-memory history ring (120 one-second CPU and memory samples); a `system-metrics` event is
+    emitted every second.
+- Dedicated pages: **CPU** (per-core bars, load, frequency, history chart), **Memory** (RAM/swap
+  breakdown and history chart), **Storage** (per-filesystem cards, I/O rates, manual refresh) and
+  **Processes** (sortable table, filter by name/PID/parent, 2 s polling while open).
+- Overview dashboard shows live CPU, memory and storage utilisation plus uptime; network,
+  sensors, temperature and alerts remain clearly marked as planned for later milestones.
 - Typed backend/frontend communication over Tauri IPC:
   - `get_app_info` — real host and application details from `/proc` and `/etc/os-release`.
   - `get_health` — backend liveness and uptime.
-- Managed backend state (`AppState`) holding start time, the active log directory and the logging
-  guard.
+  - `get_system_metrics`, `get_metrics_history`, `get_processes`, `refresh_disks` — monitoring
+    snapshots; plus the `system-metrics` Tauri event.
+- Managed backend state (`AppState`) holding start time, the active log directory, the logging
+  guard and the shared `Monitor` snapshots.
 - Structured logging with `tracing` to stdout and a daily rolling file in
   `~/.local/state/syswatch/logs` (directory created `0700`, newest 14 daily files kept).
 - Graceful loading, error and retry states, a render error boundary, and a planned-module view
   that states which milestone will deliver each unimplemented screen.
-- Unit tests for the Rust backend and the frontend store, services, navigation, formatting and
-  rendered shell.
+- Unit tests for the Rust backend and the frontend store, services, navigation, system formatting,
+  charts, monitoring pages and rendered shell.
 
 ---
 
@@ -137,12 +155,14 @@ available the app falls back to a `syswatch` directory under the system temp dir
 ├── src/                        # React + TypeScript frontend
 │   ├── app/                    # navigation model, global styles
 │   ├── components/common/      # Sidebar, TopBar, StatusPill, PageGuard, ErrorBoundary, …
-│   ├── hooks/                  # useNow
+│   ├── components/system/      # UsageBar, MetricTile, HistoryChart, SystemMetricsGuard
+│   ├── hooks/                  # useNow, useSystemFeed, useProcessesPolling
 │   ├── pages/                  # Overview, About, ComingSoon
+│   ├── pages/system/           # CPU, Memory, Storage, Processes
 │   ├── services/               # Tauri IPC wrappers + error normalisation
-│   ├── stores/                 # Zustand application store
-│   ├── types/                  # IPC contract types
-│   ├── utils/                  # formatting + health label helpers
+│   ├── stores/                 # Zustand app + system stores
+│   ├── types/                  # IPC contract types (app + system metrics)
+│   ├── utils/                  # formatting, health and system metric helpers
 │   ├── App.tsx
 │   └── main.tsx
 ├── src-tauri/                  # Rust backend (Tauri 2)
@@ -152,7 +172,8 @@ available the app falls back to a `syswatch` directory under the system temp dir
 │   │   ├── commands/           # #[tauri::command] handlers
 │   │   ├── config/             # runtime configuration + XDG path resolution
 │   │   ├── errors/             # typed, serialisable command errors
-│   │   ├── models/             # IPC data structures
+│   │   ├── models/             # IPC data structures (app + system snapshots)
+│   │   ├── monitoring/         # sysinfo collectors, Monitor cache, background sampler
 │   │   ├── services/           # state, logging, Linux system info
 │   │   ├── lib.rs              # builder, state management, command registry
 │   │   └── main.rs
@@ -172,8 +193,10 @@ available the app falls back to a `syswatch` directory under the system temp dir
 - Runs unprivileged; read-only access to kernel interfaces.
 - Tauri capabilities are restricted to `core:default` for the `main` window — no shell, filesystem
   or plugin permissions are granted.
-- Only two explicitly registered commands are exposed to the frontend; inputs (none yet) will be
-  validated in Rust when parameterised commands are added.
+- Six explicitly registered read-only commands are exposed to the frontend (`get_app_info`,
+  `get_health`, `get_system_metrics`, `get_metrics_history`, `get_processes`, `refresh_disks`);
+  none takes user input yet, and inputs will be validated in Rust when parameterised commands
+  (starting with M4 diagnostics) are added. Process termination is intentionally not implemented.
 - A strict Content Security Policy is set for production (`script-src 'self'`, no inline scripts,
   `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`, `form-action 'none'`,
   `connect-src 'self' ipc: http://ipc.localhost`), with a separate dev CSP for Vite HMR. Exact
@@ -186,8 +209,8 @@ available the app falls back to a `syswatch` directory under the system temp dir
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | M1 | Desktop foundation | ✅ Verified (debug binary smoke test; release bundles in M8) |
-| M2 | System monitoring (CPU, memory, processes, disks) | ⏳ Next |
-| M3 | Network monitoring (interfaces, traffic) | Planned |
+| M2 | System monitoring (CPU, memory, processes, disks) | ✅ Verified (debug binary + live feed smoke test) |
+| M3 | Network monitoring (interfaces, traffic) | ⏳ Next |
 | M4 | Network diagnostics (ping, DNS, TCP, HTTP, tracepath) | Planned |
 | M5 | Connections, routing, firewall & security visibility | Planned |
 | M6 | SQLite persistence, history, retention, alerts | Planned |

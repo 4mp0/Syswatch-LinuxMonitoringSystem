@@ -6,6 +6,9 @@ pub enum AppError {
     /// A Linux system interface could not be read or parsed.
     #[error("failed to read system information: {0}")]
     SystemInfo(String),
+    /// A monitoring collector or its shared state failed.
+    #[error("system monitoring failed: {0}")]
+    Monitoring(String),
 }
 
 impl AppError {
@@ -13,6 +16,7 @@ impl AppError {
     pub fn code(&self) -> &'static str {
         match self {
             AppError::SystemInfo(_) => "system_info_error",
+            AppError::Monitoring(_) => "monitoring_error",
         }
     }
 }
@@ -48,6 +52,18 @@ mod tests {
         assert_eq!(
             value["message"],
             "failed to read system information: cannot read /proc/uptime"
+        );
+    }
+
+    #[test]
+    fn monitoring_errors_have_a_distinct_code() {
+        let error = AppError::Monitoring("collector unavailable".into());
+        let value = serde_json::to_value(&error).expect("serialises");
+
+        assert_eq!(value["code"], "monitoring_error");
+        assert_eq!(
+            value["message"],
+            "system monitoring failed: collector unavailable"
         );
     }
 }

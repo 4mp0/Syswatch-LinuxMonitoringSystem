@@ -7,7 +7,14 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invoke(...args),
 }));
 
-import { getAppInfo, getHealth } from "./backend";
+import {
+  getAppInfo,
+  getHealth,
+  getMetricsHistory,
+  getProcesses,
+  getSystemMetrics,
+  refreshDisks,
+} from "./backend";
 import { BackendError } from "./errors";
 
 const sampleInfo: AppInfo = {
@@ -61,6 +68,33 @@ describe("backend IPC wrapper", () => {
     await expect(getHealth()).rejects.toMatchObject({
       code: "unexpected_error",
       message: "ipc channel closed",
+    });
+  });
+
+  it("invokes the system monitoring commands with their expected names", async () => {
+    invoke.mockResolvedValueOnce(null);
+    await expect(getSystemMetrics()).resolves.toBeNull();
+    expect(invoke).toHaveBeenLastCalledWith("get_system_metrics", undefined);
+
+    invoke.mockResolvedValueOnce({ cpuUsage: [], memoryUsedPercent: [] });
+    await expect(getMetricsHistory()).resolves.toEqual({ cpuUsage: [], memoryUsedPercent: [] });
+    expect(invoke).toHaveBeenLastCalledWith("get_metrics_history", undefined);
+
+    invoke.mockResolvedValueOnce({ processes: [], totalCount: 0, timestampMs: 1 });
+    await expect(getProcesses()).resolves.toEqual({ processes: [], totalCount: 0, timestampMs: 1 });
+    expect(invoke).toHaveBeenLastCalledWith("get_processes", undefined);
+
+    invoke.mockResolvedValueOnce({ disks: [], timestampMs: 1 });
+    await expect(refreshDisks()).resolves.toEqual({ disks: [], timestampMs: 1 });
+    expect(invoke).toHaveBeenLastCalledWith("refresh_disks", undefined);
+  });
+
+  it("normalizes monitoring command errors with their structured code", async () => {
+    invoke.mockRejectedValue({ code: "monitoring_error", message: "monitor unavailable" });
+
+    await expect(getProcesses()).rejects.toMatchObject({
+      code: "monitoring_error",
+      message: "monitor unavailable",
     });
   });
 });

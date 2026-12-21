@@ -64,11 +64,18 @@ describe("navigation model", () => {
     }
   });
 
-  it("marks only the foundation routes as available", () => {
+  it("marks the implemented foundation and system routes as available", () => {
     const available = allItems()
       .filter(({ item }) => item.available)
       .map(({ item }) => item.id);
-    expect(available).toEqual(["overview", "about"]);
+    expect(available).toEqual([
+      "overview",
+      "system.cpu",
+      "system.memory",
+      "system.storage",
+      "system.processes",
+      "about",
+    ]);
   });
 
   it("starts on the overview route", () => {
