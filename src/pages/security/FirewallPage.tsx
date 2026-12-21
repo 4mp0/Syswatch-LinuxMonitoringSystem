@@ -1,4 +1,4 @@
-import { ShieldCheck, RefreshCw, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ShieldCheck, RefreshCw, CheckCircle2, Shield } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "../../components/common/ErrorBanner";
 import { PageSkeleton } from "../../components/common/PageSkeleton";
@@ -30,6 +30,8 @@ export function FirewallPage() {
   if (loading && !status) {
     return <PageSkeleton />;
   }
+
+  const isRestricted = status?.rulesetSummary.includes("Requires root privileges");
 
   return (
     <div className="space-y-6">
@@ -67,13 +69,17 @@ export function FirewallPage() {
                 {status.active ? (
                   <CheckCircle2 className="h-5 w-5 text-emerald-400" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="h-5 w-5 text-amber-400" aria-hidden="true" />
+                  <Shield className="h-5 w-5 text-sky-400" aria-hidden="true" />
                 )}
                 <h3 className="font-semibold text-zinc-100">Firewall Backend</h3>
               </div>
               <p className="mt-2 text-sm font-mono text-zinc-300 capitalize">{status.backend}</p>
               <p className="mt-1 text-xs text-zinc-500">
-                {status.active ? "Firewall service ruleset loaded successfully." : "Firewall inactive or unavailable."}
+                {status.active
+                  ? "Firewall service ruleset loaded successfully."
+                  : isRestricted
+                  ? "SysWatch runs unprivileged by design (unprivileged monitoring model)."
+                  : "Firewall inactive or unavailable."}
               </p>
             </div>
 
