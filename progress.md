@@ -1,8 +1,17 @@
 # Progress
 
-Last updated: 2026-12-21 13:15 (local)
+Last updated: 2026-12-21 18:15 (local)
 
 ## Current activity (live)
+
+- [x] **Milestone 5 — Connection & Security Visibility: implemented, verified, committed and pushed (2026-12-21)**
+  - Backend: `networking/connections.rs` (active TCP/UDP connections and listening sockets via `ss` command integration), `networking/routing.rs` (`ip route` routing table inspection), and `security/firewall.rs` (read-only `nft` nftables ruleset visibility).
+  - IPC: `list_connections`, `list_listening_ports`, `list_routing_table`, `firewall_status` (all `#[tauri::command(async)]`).
+  - Frontend: **Connections**, **Routing**, **Listening Ports**, and **Firewall** pages with search filtering, status indicators, and refresh capabilities; four routes enabled (`network.connections`, `network.routing`, `security.ports`, `security.firewall`), navigation and app tests updated.
+  - Verified on 2026-12-21:
+    - `npm run check` → typecheck clean, 10 files / 89 Vitest tests passing, `cargo fmt --check` clean, strict `cargo clippy` clean, 47/47 Rust tests passing.
+    - `npm run tauri build -- --debug --no-bundle` → 2883 modules, binary built at `src-tauri/target/debug/syswatch`.
+  - Committed and pushed as `cac2ba5 feat: milestone 5 connection and security visibility` on `main`.
 
 - [x] **Milestone 4 — Network Diagnostics: implemented and verified (2026-12-21)**
   - Backend: `hickory-resolver` 0.24 + `reqwest` 0.12 + Tokio networking + unprivileged `ping` and `tracepath` command execution wrappers; `diagnostics/{ping,dns,tcp,http,tracepath}.rs` and `diagnostics/mod.rs`.
