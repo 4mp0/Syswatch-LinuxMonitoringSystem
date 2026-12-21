@@ -64,7 +64,7 @@ describe("navigation model", () => {
     }
   });
 
-  it("marks the implemented foundation and system routes as available", () => {
+  it("marks the implemented foundation, system and network routes as available", () => {
     const available = allItems()
       .filter(({ item }) => item.available)
       .map(({ item }) => item.id);
@@ -74,6 +74,13 @@ describe("navigation model", () => {
       "system.memory",
       "system.storage",
       "system.processes",
+      "network.interfaces",
+      "network.traffic",
+      "diagnostics.ping",
+      "diagnostics.dns",
+      "diagnostics.tcp",
+      "diagnostics.http",
+      "diagnostics.tracepath",
       "about",
     ]);
   });
@@ -85,6 +92,7 @@ describe("navigation model", () => {
 
   it("formats milestone labels", () => {
     expect(milestoneLabel("M2")).toBe("Milestone 2 — System Monitoring");
+    expect(milestoneLabel("M3")).toBe("Milestone 3 — Network Monitoring");
     expect(milestoneLabel("M6")).toBe("Milestone 6 — Database & Analytics");
   });
 

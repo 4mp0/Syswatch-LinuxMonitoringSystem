@@ -1,11 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
+  DnsResult,
   DisksSnapshot,
   HealthStatus,
+  HttpResult,
   MetricsHistory,
+  NetworkHistory,
+  NetworkSnapshot,
+  PingResult,
   ProcessesSnapshot,
   SystemMetrics,
+  TcpResult,
+  TracepathResult,
 } from "../types";
 import { normalizeBackendError } from "./errors";
 
@@ -45,4 +52,39 @@ export function getProcesses(): Promise<ProcessesSnapshot> {
 /** Forces a disk list / I/O refresh and returns the new snapshot. */
 export function refreshDisks(): Promise<DisksSnapshot> {
   return call<DisksSnapshot>("refresh_disks");
+}
+
+/** Latest network interfaces, counters and throughput, or `null` before the first sample. */
+export function getNetworkMetrics(): Promise<NetworkSnapshot | null> {
+  return call<NetworkSnapshot | null>("get_network_metrics");
+}
+
+/** In-memory aggregate traffic history (up to 120 one-second samples). */
+export function getNetworkHistory(): Promise<NetworkHistory> {
+  return call<NetworkHistory>("get_network_history");
+}
+
+/** Executes an ICMP ping diagnostic against a target. */
+export function pingTarget(target: string, count?: number): Promise<PingResult> {
+  return call<PingResult>("ping_target", { target, count });
+}
+
+/** Executes a DNS record query against the system resolver. */
+export function dnsLookup(query: string, recordType?: string): Promise<DnsResult> {
+  return call<DnsResult>("dns_lookup", { query, recordType });
+}
+
+/** Tests TCP connectivity against a host and port with a timeout. */
+export function tcpTest(host: string, port: number, timeoutSecs?: number): Promise<TcpResult> {
+  return call<TcpResult>("tcp_test", { host, port, timeoutSecs });
+}
+
+/** Performs an HTTP or HTTPS endpoint check. */
+export function httpCheck(url: string, timeoutSecs?: number): Promise<HttpResult> {
+  return call<HttpResult>("http_check", { url, timeoutSecs });
+}
+
+/** Traces the network route to a target destination. */
+export function tracepathTarget(target: string): Promise<TracepathResult> {
+  return call<TracepathResult>("tracepath_target", { target });
 }

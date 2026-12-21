@@ -9,6 +9,9 @@ pub enum AppError {
     /// A monitoring collector or its shared state failed.
     #[error("system monitoring failed: {0}")]
     Monitoring(String),
+    /// The network collector or its shared state failed.
+    #[error("network monitoring failed: {0}")]
+    Network(String),
 }
 
 impl AppError {
@@ -17,6 +20,7 @@ impl AppError {
         match self {
             AppError::SystemInfo(_) => "system_info_error",
             AppError::Monitoring(_) => "monitoring_error",
+            AppError::Network(_) => "network_error",
         }
     }
 }
@@ -64,6 +68,18 @@ mod tests {
         assert_eq!(
             value["message"],
             "system monitoring failed: collector unavailable"
+        );
+    }
+
+    #[test]
+    fn network_errors_have_a_distinct_code() {
+        let error = AppError::Network("cannot read /proc/net/dev".into());
+        let value = serde_json::to_value(&error).expect("serialises");
+
+        assert_eq!(value["code"], "network_error");
+        assert_eq!(
+            value["message"],
+            "network monitoring failed: cannot read /proc/net/dev"
         );
     }
 }

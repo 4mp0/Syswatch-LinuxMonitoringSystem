@@ -1,10 +1,26 @@
 # Progress
 
-Last updated: 2026-12-21 10:48 (local)
+Last updated: 2026-12-21 13:15 (local)
 
 ## Current activity (live)
 
-- [x] **Milestone 2 — System Monitoring: implemented and verified (2026-12-21)**
+- [x] **Milestone 4 — Network Diagnostics: implemented and verified (2026-12-21)**
+  - Backend: `hickory-resolver` 0.24 + `reqwest` 0.12 + Tokio networking + unprivileged `ping` and `tracepath` command execution wrappers; `diagnostics/{ping,dns,tcp,http,tracepath}.rs` and `diagnostics/mod.rs`.
+  - IPC: `ping_target`, `dns_lookup`, `tcp_test`, `http_check`, `tracepath_target` (all `#[tauri::command(async)]`).
+  - Frontend: Interactive diagnostic panels for **Ping**, **DNS Lookup**, **TCP Test**, **HTTP Check**, and **Tracepath** with input forms, run buttons, success/failure badges, latency/duration stats, and table/record views; five Diagnostics routes enabled (`diagnostics.ping`, `diagnostics.dns`, `diagnostics.tcp`, `diagnostics.http`, `diagnostics.tracepath`), navigation tests updated.
+  - Verified on 2026-12-21:
+    - `npm run check` → typecheck clean, 10 files / 89 Vitest tests passing, `cargo fmt --check` clean, strict `cargo clippy` clean, 47/47 Rust tests passing.
+    - `npm run tauri build -- --debug --no-bundle` → 2878 modules, binary built at `src-tauri/target/debug/syswatch`.
+
+- [x] **Milestone 3 — Network Monitoring: implemented and verified (2026-12-21)**
+  - Backend: `if-addrs` 0.16.0 + `/proc/net/dev` counter parsing + `/sys/class/net` operational state, speed, MTU and MAC readers; `networking/{interfaces,traffic}.rs` and `networking/mod.rs` integrated into the shared `Monitor` background sampler (1 Hz emission of `network-metrics`, history ring of 120 samples).
+  - IPC: `get_network_metrics`, `get_network_history` (both `#[tauri::command(async)]`) + `network-metrics` event emitted every second. `AppError::Network` → `network_error`.
+  - Frontend: `useNetworkStore`, `useNetworkFeed` (initial load + event subscription), typed backend wrappers, **Interfaces** and **Traffic** pages, Recharts `TrafficChart` (combined download/upload area chart with accessible summary), live Overview network tiles, two Network routes enabled (`network.interfaces`, `network.traffic`), About stage label updated.
+  - Verified on 2026-12-21:
+    - `npm run check` → typecheck clean, 10 files / 89 Vitest tests passing, `cargo fmt --check` clean, strict `cargo clippy` clean, 47/47 Rust tests passing.
+    - `npm run tauri build -- --debug --no-bundle` → 2872 modules, binary built at `src-tauri/target/debug/syswatch`.
+
+- [x] **Milestone 2 — System Monitoring: implemented, verified, committed and pushed (2026-12-21)**
   - Backend: `sysinfo` 0.38.4 + `tokio` `time`; `monitoring/{cpu,memory,disk,processes}.rs` and
     `monitoring/mod.rs` with shared `Monitor` (`Arc` in `AppState`), 300 ms CPU warm-up, 1 s
     background sampler on Tauri's async runtime, disk refresh every 10th tick, deduplicated
@@ -18,23 +34,8 @@ Last updated: 2026-12-21 10:48 (local)
     summary, `UsageBar`/`MetricTile`/`SystemMetricsGuard`, sortable/filterable process table with
     2 s polling (paused while hidden), manual disk refresh, live Overview tiles, four System
     routes enabled, About stage label updated.
-  - Verified on 2026-12-21:
-    - `npm run typecheck` → clean
-    - `npm test` → 10 files, 85/85 tests passing
-    - `cargo fmt --check` → clean; `cargo clippy --all-targets -- -D warnings` → clean
-    - `npm run test:rust` → 31/31 passing
-    - `npm run tauri build -- --debug --no-bundle` → 2864 modules, dist built (696 kB JS /
-      202.5 kB gzip, 30 kB CSS — Recharts size warning noted below); binary at
-      `src-tauri/target/debug/syswatch`
-    - Real binary smoke test on Hyprland Wayland with isolated XDG dirs and
-      `RUST_LOG=syswatch_lib=debug`: window `SysWatch` created (class `syswatch`, 671x756 at
-      `[687,6]`); debug log recorded `published first system metrics sample cpu_percent=31.97
-      memory_percent=34.26 disks=2`, `served system metrics cpu_percent=31.97 memory_percent=34.26
-      disks=2`, `served metrics history cpu_samples=1 memory_samples=1`, and `served app info`
-      under the production CSP; daily log file written in the isolated XDG state dir (log dir
-      `0700`); process exited cleanly on SIGTERM. Full log excerpt kept out of the repo; rerun by
-      launching the debug binary with `XDG_STATE_HOME=/tmp/…/state XDG_DATA_HOME=/tmp/…/data
-      RUST_LOG=syswatch_lib=debug`.
+  - Verified on 2026-12-21: `npm run check` (85 Vitest tests, 31 Rust tests, fmt, clippy clean), debug build (2864 modules), Wayland smoke test.
+  - Committed and pushed as `904694f feat: milestone 2 system monitoring` on `main`.
 
 - [x] **Milestone 1 — Desktop Foundation: implemented, verified and committed**
   - Tauri 2 + React 19/TS/Tailwind shell; 20-route sidebar; Overview, About and ComingSoon pages;

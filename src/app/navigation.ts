@@ -150,7 +150,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Interfaces",
         icon: Network,
         milestone: "M3",
-        available: false,
+        available: true,
         summary: "Interface discovery, addressing, link state and packet counters.",
       },
       {
@@ -158,7 +158,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Traffic",
         icon: Activity,
         milestone: "M3",
-        available: false,
+        available: true,
         summary: "Real-time upload and download throughput with traffic history.",
       },
       {
@@ -188,7 +188,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Ping",
         icon: Radio,
         milestone: "M4",
-        available: false,
+        available: true,
         summary: "ICMP reachability, latency statistics and packet loss.",
       },
       {
@@ -196,7 +196,7 @@ export const NAVIGATION: NavSection[] = [
         label: "DNS Lookup",
         icon: Globe,
         milestone: "M4",
-        available: false,
+        available: true,
         summary: "A, AAAA, MX, NS, TXT, CNAME and reverse DNS lookups.",
       },
       {
@@ -204,7 +204,7 @@ export const NAVIGATION: NavSection[] = [
         label: "TCP Test",
         icon: ArrowLeftRight,
         milestone: "M4",
-        available: false,
+        available: true,
         summary: "TCP connectivity checks against a host and port.",
       },
       {
@@ -212,7 +212,7 @@ export const NAVIGATION: NavSection[] = [
         label: "HTTP Check",
         icon: Server,
         milestone: "M4",
-        available: false,
+        available: true,
         summary: "HTTP and HTTPS endpoint status, latency and timeout handling.",
       },
       {
@@ -220,7 +220,7 @@ export const NAVIGATION: NavSection[] = [
         label: "Tracepath",
         icon: Waypoints,
         milestone: "M4",
-        available: false,
+        available: true,
         summary: "Network path diagnostics with per-hop addresses and round-trip times.",
       },
     ],

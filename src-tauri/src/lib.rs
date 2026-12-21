@@ -1,14 +1,17 @@
 mod commands;
 mod config;
+mod diagnostics;
 mod errors;
 mod models;
 mod monitoring;
+mod networking;
 mod services;
 
 use std::sync::Arc;
 
 use config::AppConfig;
 use monitoring::{spawn_collector, Monitor};
+use networking::NetworkMonitor;
 use services::{logging, state::AppState};
 
 /// Starts the SysWatch desktop application.
@@ -26,7 +29,13 @@ pub fn run() {
     );
 
     let monitor = Arc::new(Monitor::new());
-    let state = AppState::new(config, logging_guard, Arc::clone(&monitor));
+    let network_monitor = Arc::new(NetworkMonitor::new());
+    let state = AppState::new(
+        config,
+        logging_guard,
+        Arc::clone(&monitor),
+        Arc::clone(&network_monitor),
+    );
 
     tauri::Builder::default()
         .manage(state)
@@ -37,6 +46,13 @@ pub fn run() {
             commands::system::get_metrics_history,
             commands::system::get_processes,
             commands::system::refresh_disks,
+            commands::network::get_network_metrics,
+            commands::network::get_network_history,
+            commands::diagnostics::ping_target,
+            commands::diagnostics::dns_lookup,
+            commands::diagnostics::tcp_test,
+            commands::diagnostics::http_check,
+            commands::diagnostics::tracepath_target,
         ])
         .setup(move |app| {
             // Create the data directory now; Milestone 6 stores the SQLite
@@ -49,6 +65,7 @@ pub fn run() {
                 );
             }
             spawn_collector(app.handle().clone(), monitor);
+            networking::spawn_collector(app.handle().clone(), network_monitor);
             tracing::info!("SysWatch window setup complete");
             Ok(())
         })

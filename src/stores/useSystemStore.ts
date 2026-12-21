@@ -3,34 +3,18 @@ import { getProcesses, refreshDisks } from "../services/backend";
 import { type BackendError, normalizeBackendError } from "../services/errors";
 import type {
   DisksSnapshot,
-  HistoryPoint,
   MetricsHistory,
   ProcessesSnapshot,
   SystemMetrics,
 } from "../types";
+import { appendHistoryPoint, HISTORY_LIMIT } from "../utils/history";
 
-/** Matches the backend ring buffer capacity (2 minutes at 1 Hz). */
-export const HISTORY_LIMIT = 120;
+export { appendHistoryPoint, HISTORY_LIMIT } from "../utils/history";
 
 export type FeedStatus = "idle" | "connecting" | "live" | "error";
 export type ProcessesStatus = "idle" | "loading" | "ready" | "error";
 
 const EMPTY_HISTORY: MetricsHistory = { cpuUsage: [], memoryUsedPercent: [] };
-
-/** Appends a sample, replacing an existing sample with the same timestamp and trimming to HISTORY_LIMIT. */
-export function appendHistoryPoint(points: HistoryPoint[], point: HistoryPoint): HistoryPoint[] {
-  if (!Number.isFinite(point.timestampMs) || point.timestampMs <= 0 || !Number.isFinite(point.value)) {
-    return points;
-  }
-  let next: HistoryPoint[];
-  const last = points.at(-1);
-  if (last && last.timestampMs === point.timestampMs) {
-    next = [...points.slice(0, -1), point];
-  } else {
-    next = [...points, point];
-  }
-  return next.length > HISTORY_LIMIT ? next.slice(next.length - HISTORY_LIMIT) : next;
-}
 
 export interface SystemStore {
   metrics: SystemMetrics | null;

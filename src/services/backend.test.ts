@@ -11,6 +11,8 @@ import {
   getAppInfo,
   getHealth,
   getMetricsHistory,
+  getNetworkHistory,
+  getNetworkMetrics,
   getProcesses,
   getSystemMetrics,
   refreshDisks,
@@ -95,6 +97,28 @@ describe("backend IPC wrapper", () => {
     await expect(getProcesses()).rejects.toMatchObject({
       code: "monitoring_error",
       message: "monitor unavailable",
+    });
+  });
+
+  it("invokes the network monitoring commands with their expected names", async () => {
+    invoke.mockResolvedValueOnce(null);
+    await expect(getNetworkMetrics()).resolves.toBeNull();
+    expect(invoke).toHaveBeenLastCalledWith("get_network_metrics", undefined);
+
+    invoke.mockResolvedValueOnce({ downloadBytesPerSecond: [], uploadBytesPerSecond: [] });
+    await expect(getNetworkHistory()).resolves.toEqual({
+      downloadBytesPerSecond: [],
+      uploadBytesPerSecond: [],
+    });
+    expect(invoke).toHaveBeenLastCalledWith("get_network_history", undefined);
+  });
+
+  it("normalizes network command errors with their structured code", async () => {
+    invoke.mockRejectedValue({ code: "network_error", message: "cannot read /proc/net/dev" });
+
+    await expect(getNetworkMetrics()).rejects.toMatchObject({
+      code: "network_error",
+      message: "cannot read /proc/net/dev",
     });
   });
 });

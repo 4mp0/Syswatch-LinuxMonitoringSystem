@@ -8,6 +8,8 @@ import type {
   DisksSnapshot,
   HealthStatus,
   MetricsHistory,
+  NetworkHistory,
+  NetworkSnapshot,
   ProcessesSnapshot,
   SystemMetrics,
 } from "./types";
@@ -18,6 +20,8 @@ const getSystemMetrics = vi.fn<() => Promise<SystemMetrics | null>>();
 const getMetricsHistory = vi.fn<() => Promise<MetricsHistory>>();
 const getProcesses = vi.fn<() => Promise<ProcessesSnapshot>>();
 const refreshDisks = vi.fn<() => Promise<DisksSnapshot>>();
+const getNetworkMetrics = vi.fn<() => Promise<NetworkSnapshot | null>>();
+const getNetworkHistory = vi.fn<() => Promise<NetworkHistory>>();
 const listen = vi.fn();
 const unlisten = vi.fn();
 
@@ -28,6 +32,8 @@ vi.mock("./services/backend", () => ({
   getMetricsHistory: () => getMetricsHistory(),
   getProcesses: () => getProcesses(),
   refreshDisks: () => refreshDisks(),
+  getNetworkMetrics: () => getNetworkMetrics(),
+  getNetworkHistory: () => getNetworkHistory(),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -36,6 +42,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import App from "./App";
 import { initialAppState, useAppStore } from "./stores/useAppStore";
+import { initialNetworkState, useNetworkStore } from "./stores/useNetworkStore";
 import { initialSystemState, useSystemStore } from "./stores/useSystemStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,6 +134,98 @@ const sampleProcesses: ProcessesSnapshot = {
   timestampMs: 1_700_000_000_000,
 };
 
+const GiB = 1024 ** 3;
+
+const sampleNetwork: NetworkSnapshot = {
+  interfaces: [
+    {
+      name: "wlan0",
+      kind: "Wireless",
+      operState: "up",
+      isUp: true,
+      isLoopback: false,
+      macAddress: "48:5f:99:47:22:67",
+      ipv4Addresses: ["192.168.1.42/24"],
+      ipv6Addresses: ["fe80::1/64"],
+      mtu: 1500,
+      speedMbps: null,
+      rxBytes: 2 * GiB,
+      txBytes: GiB,
+      rxPackets: 1_200_000,
+      txPackets: 800_000,
+      rxErrors: 0,
+      txErrors: 0,
+      rxDropped: 0,
+      txDropped: 2,
+      rxBytesPerSecond: 10_240,
+      txBytesPerSecond: 2_048,
+    },
+    {
+      name: "enp3s0f0",
+      kind: "Ethernet",
+      operState: "down",
+      isUp: false,
+      isLoopback: false,
+      macAddress: "e8:6a:64:54:0e:4d",
+      ipv4Addresses: [],
+      ipv6Addresses: [],
+      mtu: 1500,
+      speedMbps: 1000,
+      rxBytes: 0,
+      txBytes: 0,
+      rxPackets: 0,
+      txPackets: 0,
+      rxErrors: 0,
+      txErrors: 0,
+      rxDropped: 0,
+      txDropped: 0,
+      rxBytesPerSecond: 0,
+      txBytesPerSecond: 0,
+    },
+    {
+      name: "lo",
+      kind: "Loopback",
+      operState: "unknown",
+      isUp: true,
+      isLoopback: true,
+      macAddress: null,
+      ipv4Addresses: ["127.0.0.1/8"],
+      ipv6Addresses: ["::1/128"],
+      mtu: 65536,
+      speedMbps: null,
+      rxBytes: 500_000,
+      txBytes: 500_000,
+      rxPackets: 4_000,
+      txPackets: 4_000,
+      rxErrors: 0,
+      txErrors: 0,
+      rxDropped: 0,
+      txDropped: 0,
+      rxBytesPerSecond: 0,
+      txBytesPerSecond: 0,
+    },
+  ],
+  totals: {
+    rxBytes: 2 * GiB,
+    txBytes: GiB,
+    rxPackets: 1_200_000,
+    txPackets: 800_000,
+    rxErrors: 0,
+    txErrors: 0,
+    rxDropped: 0,
+    txDropped: 2,
+    rxBytesPerSecond: 10_240,
+    txBytesPerSecond: 2_048,
+  },
+  primaryInterface: "wlan0",
+  timestampMs: 1_700_000_000_000,
+};
+
+const sampleNetworkHistory: NetworkHistory = {
+  downloadBytesPerSecond: [{ timestampMs: 1_699_999_999_000, value: 1_024 }],
+  uploadBytesPerSecond: [{ timestampMs: 1_699_999_999_000, value: 512 }],
+};
+
 let container: HTMLDivElement;
 let root: Root | null = null;
 
@@ -171,12 +270,18 @@ beforeEach(() => {
   vi.resetAllMocks();
   useAppStore.setState(initialAppState);
   useSystemStore.setState(initialSystemState);
+  useNetworkStore.setState({
+    ...initialNetworkState,
+    history: { downloadBytesPerSecond: [], uploadBytesPerSecond: [] },
+  });
   getAppInfo.mockResolvedValue(sampleInfo);
   getHealth.mockResolvedValue(sampleHealth);
   getSystemMetrics.mockResolvedValue(sampleMetrics);
   getMetricsHistory.mockResolvedValue(sampleHistory);
   getProcesses.mockResolvedValue(sampleProcesses);
   refreshDisks.mockResolvedValue(sampleMetrics.disks);
+  getNetworkMetrics.mockResolvedValue(sampleNetwork);
+  getNetworkHistory.mockResolvedValue(sampleNetworkHistory);
   listen.mockResolvedValue(unlisten);
 });
 
@@ -222,17 +327,35 @@ describe("App shell", () => {
     expect(text).toContain("40.0%");
     expect(text).toContain("CPU temperature");
     expect(text).toContain("planned for Milestone 7 — Hardware & Optimization");
+    expect(text).toContain("Download");
+    expect(text).toContain("10.0 KiB/s");
+    expect(text).toContain("Upload");
+    expect(text).toContain("2.0 KiB/s");
+    expect(text).toContain("Active interface");
+    expect(text).toContain("wlan0");
+    expect(text).toContain("Up · 192.168.1.42/24");
+    expect(text).toContain("2.0 GiB received · 1,200,000 packets");
     expect(getAppInfo).toHaveBeenCalledTimes(1);
     expect(getSystemMetrics).toHaveBeenCalledTimes(1);
     expect(getMetricsHistory).toHaveBeenCalledTimes(1);
+    expect(getNetworkMetrics).toHaveBeenCalledTimes(1);
+    expect(getNetworkHistory).toHaveBeenCalledTimes(1);
     expect(listen).toHaveBeenCalledWith("system-metrics", expect.any(Function));
+    expect(listen).toHaveBeenCalledWith("network-metrics", expect.any(Function));
   });
 
   it("updates the dashboard when a system-metrics event arrives and unsubscribes on unmount", async () => {
     await renderApp();
 
-    const handler = listen.mock.calls[0]?.[1] as ((event: { payload: SystemMetrics }) => void) | undefined;
+    const systemCall = listen.mock.calls.find(([event]) => event === "system-metrics");
+    const handler = systemCall?.[1] as ((event: { payload: SystemMetrics }) => void) | undefined;
     expect(handler).toBeTypeOf("function");
+
+    const networkCall = listen.mock.calls.find(([event]) => event === "network-metrics");
+    const networkHandler = networkCall?.[1] as
+      | ((event: { payload: NetworkSnapshot }) => void)
+      | undefined;
+    expect(networkHandler).toBeTypeOf("function");
 
     await act(async () => {
       handler?.({
@@ -241,16 +364,31 @@ describe("App shell", () => {
           cpu: { ...sampleMetrics.cpu, usagePercent: 73.5, timestampMs: 1_700_000_001_000 },
         },
       });
+      networkHandler?.({
+        payload: {
+          ...sampleNetwork,
+          totals: {
+            ...sampleNetwork.totals,
+            rxBytesPerSecond: 2_097_152,
+            txBytesPerSecond: 1_048_576,
+          },
+          timestampMs: 1_700_000_001_000,
+        },
+      });
     });
 
     expect(container.textContent).toContain("73.5%");
     expect(useSystemStore.getState().history.cpuUsage.at(-1)?.value).toBe(73.5);
+    expect(container.textContent).toContain("2.0 MiB/s");
+    expect(container.textContent).toContain("1.0 MiB/s");
+    expect(useNetworkStore.getState().history.downloadBytesPerSecond.at(-1)?.value).toBe(2_097_152);
+    expect(useNetworkStore.getState().history.uploadBytesPerSecond.at(-1)?.value).toBe(1_048_576);
 
     await act(async () => {
       root?.unmount();
     });
     root = null;
-    expect(unlisten).toHaveBeenCalled();
+    expect(unlisten).toHaveBeenCalledTimes(2);
   });
 
   it("navigates to the About page through the sidebar", async () => {
@@ -262,7 +400,7 @@ describe("App shell", () => {
     expect(text).toContain("About SysWatch");
     expect(text).toContain("Tauri runtime");
     expect(text).toContain("2.13.1");
-    expect(text).toContain("Milestone 2 — System Monitoring");
+    expect(text).toContain("Milestone 3 — Network Monitoring");
     expect(text).toContain("/home/user/.local/state/syswatch/logs");
     expect(text).toContain("Backend online");
     expect(container.querySelector('button[aria-current="page"]')?.textContent).toContain("About");
@@ -310,6 +448,60 @@ describe("App shell", () => {
     expect(getProcesses).toHaveBeenCalled();
   });
 
+  it("renders the Interfaces and Traffic pages from live network data", async () => {
+    await renderApp();
+
+    await clickButton("Interfaces");
+    expect(container.querySelector("h1")?.textContent).toBe("Interfaces");
+    let text = container.textContent ?? "";
+    expect(text).toContain("3 interfaces detected");
+    expect(text).toContain("wlan0");
+    expect(text).toContain("Wireless");
+    expect(text).toContain("48:5f:99:47:22:67");
+    expect(text).toContain("192.168.1.42/24");
+    expect(text).toContain("fe80::1/64");
+    expect(text).toContain("enp3s0f0");
+    expect(text).toContain("1 Gb/s");
+    expect(text).toContain("Loopback");
+    expect(text).toContain("65536 bytes");
+    expect(text).toContain("10.0 KiB/s");
+    expect(text).toContain("2.0 KiB/s");
+
+    await clickButton("Traffic");
+    expect(container.querySelector("h1")?.textContent).toBe("Traffic");
+    text = container.textContent ?? "";
+    expect(text).toContain("Aggregate across non-loopback interfaces · primary wlan0");
+    expect(text).toContain("Traffic history");
+    expect(text).toContain("Last 2 minutes · 1 s samples");
+    expect(text).toContain("Active interface");
+    expect(text).toContain("Packet statistics");
+    expect(text).toContain("1,200,000 packets");
+    expect(text).toContain("Per-interface traffic");
+    expect(text).toContain("Rates update every second");
+  });
+
+  it("shows a live-feed error for network metrics on Overview and recovers when retried", async () => {
+    getNetworkMetrics.mockRejectedValueOnce({
+      code: "network_error",
+      message: "network monitoring failed: cannot read /proc/net/dev",
+    });
+
+    await renderApp();
+
+    let text = container.textContent ?? "";
+    expect(text).toContain("network monitoring failed: cannot read /proc/net/dev");
+    expect(text).toContain("Network metrics unavailable");
+    expect(text).toContain("12.5%");
+
+    await clickButton("Retry");
+
+    text = container.textContent ?? "";
+    expect(text).not.toContain("cannot read /proc/net/dev");
+    expect(text).toContain("10.0 KiB/s");
+    expect(text).toContain("wlan0");
+    expect(getNetworkMetrics).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a live-feed error on Overview and recovers when retried", async () => {
     getSystemMetrics.mockRejectedValueOnce({
       code: "monitoring_error",
@@ -333,11 +525,11 @@ describe("App shell", () => {
   it("renders a planned-module page with its milestone and can return to Overview", async () => {
     await renderApp();
 
-    await clickButton("Traffic");
+    await clickButton("Sensors");
 
     let text = container.textContent ?? "";
-    expect(text).toContain("Real-time upload and download throughput");
-    expect(text).toContain("Milestone 3 — Network Monitoring");
+    expect(text).toContain("Hardware temperatures and fan speeds discovered through hwmon.");
+    expect(text).toContain("Milestone 7 — Hardware & Optimization");
     expect(text).toContain("Back to Overview");
 
     await clickButton("Back to Overview");
@@ -362,7 +554,7 @@ describe("App shell", () => {
       );
     }
 
-    expect(unavailable).toHaveLength(14);
+    expect(unavailable).toHaveLength(7);
     await clickButton("Back to Overview");
     expect(container.textContent).toContain("System overview");
   });

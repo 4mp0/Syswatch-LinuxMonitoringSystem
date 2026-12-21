@@ -4,6 +4,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::config::AppConfig;
 use crate::monitoring::Monitor;
+use crate::networking::NetworkMonitor;
 use crate::services::logging::LoggingGuard;
 
 /// Shared application state managed by Tauri and injected into commands.
@@ -12,12 +13,18 @@ pub struct AppState {
     started_at_unix: u64,
     log_directory: Option<PathBuf>,
     monitor: Arc<Monitor>,
+    network_monitor: Arc<NetworkMonitor>,
     /// Owns the tracing file writer; never read after construction.
     _logging_guard: Mutex<Option<LoggingGuard>>,
 }
 
 impl AppState {
-    pub fn new(config: AppConfig, logging_guard: LoggingGuard, monitor: Arc<Monitor>) -> Self {
+    pub fn new(
+        config: AppConfig,
+        logging_guard: LoggingGuard,
+        monitor: Arc<Monitor>,
+        network_monitor: Arc<NetworkMonitor>,
+    ) -> Self {
         let started_at = Instant::now();
         let started_at_unix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -35,6 +42,7 @@ impl AppState {
             started_at_unix,
             log_directory,
             monitor,
+            network_monitor,
             _logging_guard: Mutex::new(Some(logging_guard)),
         }
     }
@@ -58,6 +66,11 @@ impl AppState {
     pub fn monitor(&self) -> &Monitor {
         &self.monitor
     }
+
+    /// Shared network monitoring state and collector.
+    pub fn network_monitor(&self) -> &NetworkMonitor {
+        &self.network_monitor
+    }
 }
 
 #[cfg(test)]
@@ -73,7 +86,12 @@ mod tests {
         let expected_log_dir = config.log_dir.clone();
 
         let guard = logging::init(&config);
-        let state = AppState::new(config, guard, Arc::new(Monitor::new()));
+        let state = AppState::new(
+            config,
+            guard,
+            Arc::new(Monitor::new()),
+            Arc::new(NetworkMonitor::new()),
+        );
 
         assert!(state.started_at_unix() > 0);
         let first = state.backend_uptime_seconds();

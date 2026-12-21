@@ -16,15 +16,23 @@ import { ErrorBanner } from "../components/common/ErrorBanner";
 import { PageGuard } from "../components/common/PageGuard";
 import { useNow } from "../hooks/useNow";
 import { useAppStore } from "../stores/useAppStore";
+import { useNetworkStore } from "../stores/useNetworkStore";
 import { useSystemStore } from "../stores/useSystemStore";
 import type { AppInfo } from "../types";
 import { formatUptime } from "../utils/format";
-import { aggregateDisks, formatBytes, formatPercent, usageTone } from "../utils/system";
+import { findPrimaryInterface, formatPacketCount, interfaceStatusLabel } from "../utils/network";
+import {
+  aggregateDisks,
+  formatBytes,
+  formatBytesPerSecond,
+  formatPercent,
+  usageTone,
+} from "../utils/system";
 
 interface PlannedMetric {
   label: string;
   icon: LucideIcon;
-  milestone: "M3" | "M6" | "M7";
+  milestone: "M6" | "M7";
   hint: string;
 }
 
@@ -43,9 +51,6 @@ interface LiveMetric {
  */
 const PLANNED_METRICS: PlannedMetric[] = [
   { label: "CPU temperature", icon: Thermometer, milestone: "M7", hint: "hwmon sensor readings" },
-  { label: "Download", icon: ArrowDown, milestone: "M3", hint: "Real-time inbound throughput" },
-  { label: "Upload", icon: ArrowUp, milestone: "M3", hint: "Real-time outbound throughput" },
-  { label: "Active interface", icon: Network, milestone: "M3", hint: "Link state and addressing" },
   { label: "Recent alerts", icon: AlertTriangle, milestone: "M6", hint: "Threshold-based health alerts" },
 ];
 
@@ -99,14 +104,23 @@ function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
   const feedStatus = useSystemStore((state) => state.feedStatus);
   const feedError = useSystemStore((state) => state.feedError);
   const retryFeed = useSystemStore((state) => state.retryFeed);
+  const networkSnapshot = useNetworkStore((state) => state.snapshot);
+  const networkFeedStatus = useNetworkStore((state) => state.feedStatus);
+  const networkFeedError = useNetworkStore((state) => state.feedError);
+  const retryNetworkFeed = useNetworkStore((state) => state.retryFeed);
   const now = useNow(1_000);
   const elapsedSinceFetch = fetchedAt ? Math.max(0, Math.floor((now - fetchedAt) / 1_000)) : 0;
   const uptime = formatUptime(appInfo.uptimeSeconds + elapsedSinceFetch);
 
   const pendingHint =
     feedStatus === "error" ? "Live metrics unavailable" : "Waiting for the first sample…";
+  const networkPendingHint =
+    networkFeedStatus === "error"
+      ? "Network metrics unavailable"
+      : "Waiting for the first network sample…";
 
   const storage = metrics ? aggregateDisks(metrics.disks.disks) : null;
+  const primaryInterface = networkSnapshot ? findPrimaryInterface(networkSnapshot) : null;
   const liveMetrics: LiveMetric[] = [
     {
       label: "CPU utilisation",
@@ -138,6 +152,39 @@ function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
             : pendingHint,
       tone:
         storage && storage.count > 0 ? usageTone(storage.usagePercent).text : "text-zinc-400",
+    },
+    {
+      label: "Download",
+      icon: ArrowDown,
+      value: networkSnapshot
+        ? formatBytesPerSecond(networkSnapshot.totals.rxBytesPerSecond)
+        : "—",
+      hint: networkSnapshot
+        ? `${formatBytes(networkSnapshot.totals.rxBytes)} received · ${formatPacketCount(networkSnapshot.totals.rxPackets)}`
+        : networkPendingHint,
+      tone: networkSnapshot ? "text-emerald-300" : "text-zinc-400",
+    },
+    {
+      label: "Upload",
+      icon: ArrowUp,
+      value: networkSnapshot
+        ? formatBytesPerSecond(networkSnapshot.totals.txBytesPerSecond)
+        : "—",
+      hint: networkSnapshot
+        ? `${formatBytes(networkSnapshot.totals.txBytes)} transmitted · ${formatPacketCount(networkSnapshot.totals.txPackets)}`
+        : networkPendingHint,
+      tone: networkSnapshot ? "text-sky-300" : "text-zinc-400",
+    },
+    {
+      label: "Active interface",
+      icon: Network,
+      value: primaryInterface ? primaryInterface.name : "—",
+      hint: primaryInterface
+        ? `${interfaceStatusLabel(primaryInterface)} · ${primaryInterface.ipv4Addresses[0] ?? primaryInterface.macAddress ?? "no address"}`
+        : networkSnapshot
+          ? "No active non-loopback interface"
+          : networkPendingHint,
+      tone: primaryInterface ? "text-zinc-50" : "text-zinc-400",
     },
   ];
 
@@ -173,12 +220,18 @@ function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
           onRetry={retryFeed}
         />
       ) : null}
+      {networkFeedStatus === "error" ? (
+        <ErrorBanner
+          message={networkFeedError?.message ?? "Live network metrics are unavailable."}
+          onRetry={retryNetworkFeed}
+        />
+      ) : null}
 
       <section aria-label="Resource and network metrics">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">At a glance</h2>
           <span className="text-xs text-zinc-400">
-            System metrics update every second · network, sensors and alerts arrive with later milestones
+            System and network metrics update every second · sensors and alerts arrive with later milestones
           </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

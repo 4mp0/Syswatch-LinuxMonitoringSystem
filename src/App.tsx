@@ -3,14 +3,24 @@ import { findNavEntry } from "./app/navigation";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { Sidebar } from "./components/common/Sidebar";
 import { TopBar } from "./components/common/TopBar";
+import { useNetworkFeed } from "./hooks/useNetworkFeed";
 import { useSystemFeed } from "./hooks/useSystemFeed";
 import { AboutPage } from "./pages/AboutPage";
 import { ComingSoonPage } from "./pages/ComingSoonPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { InterfacesPage } from "./pages/network/InterfacesPage";
+import { TrafficPage } from "./pages/network/TrafficPage";
 import { CpuPage } from "./pages/system/CpuPage";
 import { MemoryPage } from "./pages/system/MemoryPage";
 import { ProcessesPage } from "./pages/system/ProcessesPage";
 import { StoragePage } from "./pages/system/StoragePage";
+import {
+  DnsPage,
+  HttpPage,
+  PingPage,
+  TcpPage,
+  TracepathPage,
+} from "./pages/diagnostics";
 import { useAppStore } from "./stores/useAppStore";
 import { healthLabel } from "./utils/health";
 
@@ -28,6 +38,20 @@ function RouteView() {
       return <StoragePage />;
     case "system.processes":
       return <ProcessesPage />;
+    case "network.interfaces":
+      return <InterfacesPage />;
+    case "network.traffic":
+      return <TrafficPage />;
+    case "diagnostics.ping":
+      return <PingPage />;
+    case "diagnostics.dns":
+      return <DnsPage />;
+    case "diagnostics.tcp":
+      return <TcpPage />;
+    case "diagnostics.http":
+      return <HttpPage />;
+    case "diagnostics.tracepath":
+      return <TracepathPage />;
     case "about":
       return <AboutPage />;
     default:
@@ -57,6 +81,7 @@ export default function App() {
   const previousRoute = useRef(route);
 
   useSystemFeed();
+  useNetworkFeed();
 
   useEffect(() => {
     void bootstrap();
