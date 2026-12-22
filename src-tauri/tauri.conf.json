@@ -16,7 +16,7 @@
         "title": "SysWatch",
         "width": 1280,
         "height": 800,
-        "minWidth": 960,
+        "minWidth": 640,
         "minHeight": 640,
         "resizable": true,
         "fullscreen": false,
@@ -33,6 +33,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "homepage": "https://github.com/4mp0/LinuxMonitoringSystem",
     "category": "Utility",
     "shortDescription": "Linux system and network observability suite",
     "longDescription": "SysWatch combines Linux system monitoring, network diagnostics and security visibility in a single native desktop application.",

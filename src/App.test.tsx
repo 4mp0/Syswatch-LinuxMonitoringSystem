@@ -279,6 +279,13 @@ async function clickButton(label: string) {
     button?.click();
   });
   await flush();
+  const expectedRoute = useAppStore.getState().route;
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(container.querySelector(`[data-route-ready="${expectedRoute}"]`)).not.toBeNull();
+  }, { timeout: 5_000 });
 }
 
 function findStatus(contains: string): Element | undefined {
@@ -321,6 +328,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (root) {
     await act(async () => {
       root?.unmount();
@@ -368,6 +376,17 @@ describe("App shell", () => {
     expect(text).toContain("wlan0");
     expect(text).toContain("Up · 192.168.1.42/24");
     expect(text).toContain("2.0 GiB received · 1,200,000 packets");
+
+    const main = container.querySelector("main#main-content");
+    expect(main?.className).toContain("min-w-0");
+
+    const metricsSection = container.querySelector('[aria-label="Resource and network metrics"]');
+    const metricsGrid = metricsSection?.querySelector(":scope > div:last-child");
+    expect(metricsGrid?.className).toContain("grid-cols-1");
+    expect(metricsGrid?.className).toContain("@md:grid-cols-2");
+    expect(metricsGrid?.className).toContain("@3xl:grid-cols-4");
+    expect(metricsGrid?.children).toHaveLength(7);
+
     expect(getAppInfo).toHaveBeenCalledTimes(1);
     expect(getSystemMetrics).toHaveBeenCalledTimes(1);
     expect(getMetricsHistory).toHaveBeenCalledTimes(1);
@@ -422,6 +441,29 @@ describe("App shell", () => {
     });
     root = null;
     expect(unlisten).toHaveBeenCalledTimes(2);
+  });
+
+  it("focuses the heading after an unloaded lazy page renders", async () => {
+    await renderApp();
+
+    const originalFocus = HTMLElement.prototype.focus;
+    let routeReadyWhenFocused: string | null = null;
+    const focus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      routeReadyWhenFocused = container
+        .querySelector("[data-route-ready]")
+        ?.getAttribute("data-route-ready") ?? null;
+      originalFocus.call(this, options);
+    });
+
+    await clickButton("Sensors");
+
+    expect(routeReadyWhenFocused).toBe("system.sensors");
+    expect(document.activeElement?.id).toBe("page-title");
+    expect(document.activeElement?.textContent).toBe("Sensors");
+    focus.mockRestore();
   });
 
   it("navigates to the About page through the sidebar", async () => {

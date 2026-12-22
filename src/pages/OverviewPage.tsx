@@ -54,7 +54,7 @@ const PLANNED_METRICS: PlannedMetric[] = [
 
 function PlannedMetricCard({ label, icon: Icon, milestone, hint }: PlannedMetric) {
   return (
-    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+    <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
           <Icon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
@@ -80,7 +80,7 @@ function PlannedMetricCard({ label, icon: Icon, milestone, hint }: PlannedMetric
 
 function LiveMetricCard({ label, icon: Icon, value, hint, tone = "text-zinc-50" }: LiveMetric) {
   return (
-    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+    <div className="min-w-0 rounded-xl border border-zinc-800/80 bg-zinc-900/50 p-4">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
         <Icon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
         {label}
@@ -187,7 +187,7 @@ function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <section className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
@@ -225,14 +225,14 @@ function OverviewContent({ appInfo }: { appInfo: AppInfo }) {
         />
       ) : null}
 
-      <section aria-label="Resource and network metrics">
+      <section aria-label="Resource and network metrics" className="@container min-w-0">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">At a glance</h2>
           <span className="text-xs text-zinc-400">
             System and network metrics update every second · sensors and alerts arrive with later milestones
           </span>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-4">
           {liveMetrics.map((metric) => (
             <LiveMetricCard key={metric.label} {...metric} />
           ))}

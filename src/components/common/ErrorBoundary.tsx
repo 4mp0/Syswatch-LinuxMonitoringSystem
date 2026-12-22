@@ -1,9 +1,11 @@
 import { Component, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import type { RouteId } from "../../app/navigation";
 import { useAppStore } from "../../stores/useAppStore";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  route: RouteId;
 }
 
 interface ErrorBoundaryState {
@@ -46,6 +48,12 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: unknown): void {
     console.error("SysWatch page render failed", error);
+  }
+
+  componentDidUpdate(previousProps: ErrorBoundaryProps): void {
+    if (previousProps.route !== this.props.route && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
   }
 
   render() {
