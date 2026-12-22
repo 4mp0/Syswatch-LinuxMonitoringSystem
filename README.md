@@ -5,10 +5,13 @@ monitoring, network diagnostics, security visibility, and local performance hist
 
 Built with **Tauri 2**, **Rust**, **React**, **TypeScript**, **Tailwind CSS**, and **SQLite**.
 
-> **Status:** M1–M7 feature implementations are present. M8 packaging and release validation are
-> still open: bundle targets are configured, but a full bundled build, package installation, and
-> GitHub release have not been verified. A license decision is also pending. See
-> [`progress.md`](./progress.md) for the latest check result and outstanding work.
+> **Status:** M1–M7 feature implementations are present. M8 packaging/release validation is partially
+> complete: a Tauri build with the `pacman` bundle target, package creation, and staging/launcher
+> smoke test have succeeded. The Overview layout was visually rechecked after the window minimum
+> width was lowered to 640, specifically at 671x756; this does not establish layout behavior at every
+> size or display. System-wide installation, other Linux package targets, and a GitHub release remain
+> unverified, and no license has been chosen. See [`progress.md`](./progress.md) for verified QA facts
+> and outstanding work.
 
 See [`SPECIFICATION.md`](./SPECIFICATION.md) for planned and implemented scope and
 [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for current behavior and architecture.
@@ -89,9 +92,30 @@ npm run check                        # combined local quality gate
 ```
 
 `src-tauri/tauri.conf.json` configures Tauri bundling with `targets: "all"` (including Linux
-package targets). That configuration must not be read as a verified release: a full bundled build,
-its generated artifacts, installation, and release publication remain unvalidated. See
-[`progress.md`](./progress.md) before relying on packaging status.
+package targets). The latest full automated check, run before the configuration-only Tauri window
+`minWidth` adjustment, is green: 95 Vitest tests across 12 files, 53 Rust tests, TypeScript clean,
+Rust fmt clean, and strict Clippy clean. The latest frontend build transformed
+2,889 modules. Its initial entry is 277.55 kB (86.20 kB gzip); charts are deferred in a lazy route
+chunk of 411.01 kB (115.64 kB gzip), rather than included in the initial route bundle.
+
+After lowering the Tauri window `minWidth` from 960 to 640 following UX review,
+`npm run tauri build -- --bundles pacman` succeeded and produced
+`SysWatch_0.1.0_x86_64.tar.gz` (4.23 MiB). `makepkg --force --noconfirm` produced the same
+`sys-watch-bin-0.1.0-1-x86_64.pkg.tar.zst` (4.07 MiB compressed, 9.24 MiB installed), with homepage
+`https://github.com/4mp0/LinuxMonitoringSystem`, runtime dependencies `webkit2gtk-4.1` and `gtk3`,
+and license `unknown`. `desktop-file-validate` passed.
+
+For staging/launcher QA, the package was extracted under `/tmp`, and its desktop entry/icons were staged
+in a user-local XDG data directory. `gtk-launch SysWatch` launched the packaged binary as the current
+user. On Hyprland, two staged package windows were reported at 671x756. The screenshot at
+`/tmp/opencode/syswatch-pkg-qa-640/tiled-671.png` shows the collapsed-icon sidebar and Overview cards
+fitting without horizontal clipping at that tested size, after the 640 minimum-width change. This is a
+result for the tested 671x756 package case only, not a claim about all display sizes. The staging run
+initialized SQLite in isolated XDG paths with log and data directory modes `0700` and database mode
+`0600`; it also passed the previously tested CPU keyboard navigation/title focus and terminal
+Ctrl+grave/Escape/stdout+stderr smoke. This was not a system-wide installation or uninstallation test.
+
+Debian/AppImage/RPM builds have not been completed, and `dpkg-deb`, `patchelf`, and some other target-specific tools are unavailable in the environment. No license has been chosen, no package is installed system-wide, and no GitHub release exists.
 
 ---
 
@@ -105,7 +129,7 @@ its generated artifacts, installation, and release publication remain unvalidate
 Relative `XDG_*` and `HOME` values are ignored when resolving paths; if no absolute home directory
 is available, the app falls back to a `syswatch` directory under the system temporary directory.
 Log files rotate daily and retain up to 14 files. The SQLite database uses WAL mode; on Unix, the
-data directory is created with mode `0700` and the database file with mode `0600`.
+log and data directories are created with mode `0700` and the database file with mode `0600`.
 
 | Variable | Effect |
 | --- | --- |
@@ -171,7 +195,20 @@ from the read-only monitoring features.
 | M5 | Connection and security visibility | Feature implementation present; NetworkManager D-Bus integration is not implemented |
 | M6 | SQLite persistence and analytics | Feature implementation present; collection interval and log level are applied at runtime |
 | M7 | Hardware sensors | Temperature discovery implemented; fan-speed collection is not implemented |
-| M8 | Packaging and release | **Open:** targets configured; full bundle, installation, and release validation not completed |
+| M8 | Packaging and release | **Partially validated:** pacman package build and staging/launcher smoke evidence exist, including a visual check at 671x756; other targets, installation/uninstallation, license choice, and release publication remain open |
 
 These are implementation-status statements, not claims that all release or manual QA gates passed.
+In the pacman staging/launcher smoke, the app ran on Hyprland at 671x756; two staged package windows
+were reported at that size. The screenshot shows the icon-collapsed sidebar and Overview cards without
+horizontal clipping for this tested case after lowering Tauri `minWidth` to 640. Startup and SQLite
+initialization in isolated XDG paths were observed (directory mode `0700`, database mode `0600`).
+Terminal Ctrl+grave/Escape and safe stdout/stderr, CPU keyboard navigation/title focus, and live CPU
+data were also verified. Manual Processes/Storage refresh and terminal timeout behavior remain
+unverified. At 671px, the Processes table's horizontal-scroll hint is hidden at `sm` even though the
+table has a 780px minimum width; see [`progress.md`](./progress.md) for this UX follow-up.
+
+Update detection is implementation-only: the Rust service queries the private GitHub repository's
+latest-release API unauthenticated and reports no update on failure, but no frontend UI currently
+invokes it. This is not evidence that update checking works end-to-end.
+
 Current command results and concrete follow-ups are maintained in [`progress.md`](./progress.md).

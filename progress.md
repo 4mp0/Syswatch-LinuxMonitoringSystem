@@ -4,37 +4,99 @@ Last updated: 2026-12-22
 
 ## Current status
 
-- Milestones 1–7 have code implementations; M6 analytics now applies persisted settings at runtime. System sampling supports 1/2/5/10-second intervals, disk refresh remains about 10 seconds, network remains one second, retention remains hourly, and saved log level reloads the active tracing filter.
-- Requested UI polish is implemented across shared error feedback, responsive navigation/terminal affordances, process filtering, storage empty state, interface wrapping, and the persisted-history chart. Automated coverage is green; live visual/keyboard QA remains open.
-- Latest verification: `npm run check` passed with TypeScript clean, 93 Vitest tests across 11 files, Rust fmt clean, strict Clippy clean, and 53 Rust tests passing. `npm run tauri build -- --debug --no-bundle` succeeded (2,888 modules; production bundle warning at 780.71 kB minified JS).
-- Real Wayland smoke check: SysWatch window opened; SQLite collected real CPU/memory rows and database permissions were `0600`. A saved 5-second sampler interval produced exactly 5,000 ms between persisted samples; saved `debug` log level made debug records visible without restart.
+- Milestones 1–7 have feature implementations. M8 release packaging has partial pacman evidence;
+  package-target coverage, system-wide installation/uninstallation, license choice, and release
+  publication remain open.
+- Latest full source check before the Tauri window `minWidth` configuration-only adjustment:
+  `npm run check` passed with TypeScript clean, 95 Vitest tests across 12 files, 53 Rust tests,
+  Rust fmt clean, and strict Clippy clean.
+- Latest frontend build: 2,889 modules transformed. The initial entry is 277.55 kB (86.20 kB gzip);
+  charts are deferred to a lazy route chunk of 411.01 kB (115.64 kB gzip). The old initial-bundle
+  warning is stale because route-level lazy loading has split the chart/routes from the initial entry.
+
+## Verified release evidence
+
+- Following UX review, the Tauri window `minWidth` was reduced from 960 to 640. Afterwards,
+  `npm run tauri build -- --bundles pacman` succeeded and produced
+  `SysWatch_0.1.0_x86_64.tar.gz`, 4.23 MiB.
+- `makepkg --force --noconfirm` produced `sys-watch-bin-0.1.0-1-x86_64.pkg.tar.zst`: 4.07 MiB
+  compressed and 9.24 MiB installed. Package metadata lists homepage
+  `https://github.com/4mp0/LinuxMonitoringSystem`, dependencies `webkit2gtk-4.1` and `gtk3`, and
+  license `unknown`.
+- `desktop-file-validate` passed for the generated desktop entry.
+- A staging/launcher smoke test extracted the package under `/tmp`, copied the desktop entry and icons
+  into a user-local XDG data directory, and used `gtk-launch SysWatch` to launch the packaged binary
+  as the current user. Startup and SQLite initialization in isolated XDG paths were observed; log and data directory modes were `0700`, and DB mode was `0600`.
+- The smoke test was staging-only: it did not install or uninstall the package system-wide.
+- On Hyprland, two staged package windows were reported at 671x756. The screenshot
+  `/tmp/opencode/syswatch-pkg-qa-640/tiled-671.png` shows the icon-collapsed sidebar and Overview cards
+  without horizontal clipping at that tested size after the minimum-width change. This does not
+  establish layout behavior at every size or display.
+- In the staging test, `Ctrl+grave` opened the terminal, Escape closed it, and safe command stdout/
+  stderr rendered. Keyboard navigation reached CPU and showed visible title focus; live CPU data
+  appeared.
 
 ## Unfinished
 
-- [ ] **[medium] Validate release packaging / installer metadata (Milestone 8)**
-  - Context: `tauri.conf.json` configures Linux bundling targets, but only the debug `--no-bundle` Tauri build has been verified. A backend GitHub latest-release query exists, but no release artifact, install/search integration, or user-facing update-check flow has been verified.
-  - Next step: resolve the license decision, verify package metadata and required host tools (including `patchelf` for AppImage), then build and inspect intended Linux artifacts and the desktop entry.
-  - Blocker: user must choose a project license before legal/publisher metadata is finalized.
+- [ ] **[high] Decide remaining M8 release gates**
+  - Context: pacman build, package creation, and staging/launcher verification are complete, but
+    package metadata still reports license `unknown`; no package is installed system-wide and no
+    GitHub release exists.
+  - Next step: choose a project license, then decide whether to perform a system-wide
+    install/uninstall test and publish a release. Keep release claims scoped to whatever is verified.
+  - Blocker: license choice and release/publication decision are pending.
 
-- [ ] **[medium] Manual visual and keyboard QA**
-  - Context: Automated checks and Wayland window/database smoke pass, but screenshots and scripted key input are unreliable. Real WebView navigation, focus order, small-window behavior, and live Processes/Storage refresh need manual confirmation.
-  - Next step: test on a session with working capture/input tooling.
-  - Blocker: current screenshot/input tooling limitations.
+- [ ] **[medium] Complete package-target validation**
+  - Context: Debian/AppImage/RPM targets have not been built. The environment lacks `dpkg-deb`,
+    `patchelf`, and other tools required for some target workflows.
+  - Next step: add/verify the required tools and build only targets supported by the environment and
+    CI host.
+  - Blocker: required target-specific tooling is unavailable; no system-wide install/uninstall test
+    has been performed.
 
-- [ ] **[low] Reduce initial JavaScript bundle size**
-  - Context: production build warns that the main JS bundle is 780.71 kB minified; Recharts is included in the initial bundle.
-  - Next step: evaluate route-level lazy loading and confirm the initial bundle and tests improve.
-  - Files: `src/App.tsx`, chart pages/components.
+- [ ] **[medium] Finish remaining manual QA and responsive hint follow-up**
+  - Context: package smoke verified the Overview without horizontal clipping at 671x756 only, plus
+    terminal open/close and safe output rendering, CPU navigation/focus, and live CPU data. At 671px,
+    the Processes table's horizontal-scroll hint is hidden at `sm` even though the table minimum width
+    is 780px. Processes/Storage refresh and terminal timeout behavior remain unverified.
+  - Next step: adjust the Processes hint breakpoint/visibility so it remains available when the table
+    overflows, then manually verify Processes/Storage refresh and terminal timeout/long-running-command
+    behavior. Test additional display sizes before making broader responsive-layout claims.
+
+- [ ] **[medium] Implement and verify end-to-end update checking**
+  - Context: the Rust `check_for_updates` service queries
+    `https://api.github.com/repos/4mp0/LinuxMonitoringSystem/releases/latest` without authentication.
+    Failed/private-API responses report no update. No frontend UI invokes the command.
+  - Next step: define release/version policy and private-repository authentication/publication behavior,
+    add a frontend invocation and error state, and test success and failure paths.
+  - Blocker: no GitHub release or frontend integration exists; update checking does not currently work
+    as a complete product feature.
 
 - [ ] **[low] CI and toolchain pinning**
   - Context: local `npm run check` is comprehensive, but no CI workflow/toolchain pin is recorded.
   - Next step: add GitHub Actions for frontend/Rust checks and pin supported Rust/Node versions.
   - Files: `.github/workflows/`, `rust-toolchain.toml`, `.nvmrc`.
 
+## Verified implementation limits
+
+- Process and Storage refresh behavior has not been manually confirmed.
+- At the tested 671px width, the Processes table's horizontal-scroll hint is hidden at `sm` while the
+  table minimum width is 780px; the Overview clipping result is limited to the tested 671x756 package
+  case and is not a general responsive-layout guarantee.
+- Terminal timeout and Interrupt behavior remain unverified as manual runtime behavior: the implementation
+  stops waiting after 30 seconds and Interrupt stops waiting rather than signaling the child.
+- A staging smoke test is not package installation or uninstallation validation.
+- A green source check is not evidence that all release targets, manual QA, or update checking passed.
+
 ## Completed recently
 
-- M6 analytics stores successful live CPU/memory samples, validates settings, downsamples persisted history, applies metric and alert retention, persists CPU/memory threshold transitions, and stores alert acknowledgement. Database initialization happens before collectors start.
-- Settings now change system sampler cadence and the active tracing filter; separate network and time-based disk/retention cadences are preserved.
-- UI specialist review findings were implemented, including neutral load-error copy, responsive/accessible process table states, accurate storage empty state, wrapping interface names, UsageBar accessibility tests, and accessible persisted-history chart summaries.
-- README, `docs/ARCHITECTURE.md`, and `SPECIFICATION.md` now describe current features/limitations and keep full M8 packaging validation open.
-- Full source check, Tauri debug no-bundle build, and real Wayland/SQLite interval-and-logging smoke check passed.
+- M6 analytics stores successful CPU/memory samples, validates settings, downsamples persisted history,
+  applies retention, persists threshold transitions, and acknowledges alerts.
+- The frontend now lazy-loads route pages and defers chart code to route chunks; the initial frontend
+  entry and chart chunk sizes are recorded above.
+- UI implementation includes neutral load-error copy, responsive/accessible process states, storage
+  empty state, interface wrapping, and accessible persisted-history chart summaries.
+- Pacman package verification completed after lowering the Tauri window minimum width to 640; the
+  staging/launcher smoke and Overview recapture passed for the 671x756 test case only.
+- README and architecture documentation distinguish implementation status, automated verification,
+  and release smoke evidence without claiming system installation or release publication.

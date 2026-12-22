@@ -1,6 +1,8 @@
 # SysWatch Architecture
 
-Status: **M1–M7 feature implementations are present; M8 packaging and release validation remain open.**
+Status: **M1–M7 feature implementations are present. M8 packaging and release validation are partially
+complete. The pacman build and staging/launcher smoke, including a visual check at 671x756 after the
+window minimum-width adjustment, passed; other release gates remain open.**
 The current verification result and open work are tracked in [`../progress.md`](../progress.md).
 
 SysWatch is a Linux desktop modular monolith: one Tauri 2 process hosts a Rust backend and a
@@ -72,7 +74,7 @@ page. See [`src/app/navigation.ts`](../src/app/navigation.ts) for route availabi
 | `database::{metrics,alerts,settings}` | SQLite history, alert rows/acknowledgement, and serialized app settings |
 | `commands::analytics` | Validates analytics settings and serves persisted history and alerts |
 | `commands::terminal` | Executes a user-entered command with `sh -c`; detects an OpenCode process via `pgrep` |
-| `services::update` | Queries GitHub's latest-release API for version information; this is not evidence that a release exists |
+| `services::update` | Queries the private GitHub repository's latest-release API without authentication; failures report no update. No frontend caller is currently connected, so this is not end-to-end update-check evidence |
 | `config`, `errors`, `models`, `services::state` | Runtime paths, serializable errors/contracts, shared state |
 
 ## 4. Sampling and persistence
@@ -151,7 +153,7 @@ it is not the same as the 120-point in-memory live chart history.
 
 ## 6. Frontend structure and state flow
 
-- `src/app/navigation.ts` is the route/sidebar definition (20 available routes).
+- `src/app/navigation.ts` is the route/sidebar definition (20 available routes). Route pages are lazy-loaded with `React.lazy`/`Suspense`; charts are therefore deferred to route chunks rather than part of the initial entry.
 - `src/pages/system/` contains CPU, Memory, Storage, Processes, and Sensors pages.
 - `src/pages/network/` contains Interfaces, Traffic, Connections, and Routing pages.
 - `src/pages/diagnostics/` contains Ping, DNS, TCP, HTTP, and Tracepath pages.
@@ -186,14 +188,50 @@ it is not the same as the 120-point in-memory live chart history.
 
 ## 8. Packaging and release state
 
-`tauri.conf.json` enables bundling for `targets: "all"` and sets a Utility category and descriptions.
-This is configuration, not proof that any package was built. The full bundled Tauri build, AppImage,
-deb/rpm/pacman artifacts, installation on another system, and a GitHub release have not been
-verified here. Publisher/license metadata is still incomplete, and the project has no chosen
-license. See [`progress.md`](../progress.md) for the open M8 checklist.
+`tauri.conf.json` enables bundling for `targets: "all"`, sets a Utility category and descriptions,
+and configures the window minimum width to 640 (reduced from 960 following UX review). After that
+configuration change, `npm run tauri build -- --bundles pacman` succeeded and produced
+`SysWatch_0.1.0_x86_64.tar.gz` (4.23 MiB). `makepkg --force --noconfirm` produced the same
+`sys-watch-bin-0.1.0-1-x86_64.pkg.tar.zst` (4.07 MiB compressed / 9.24 MiB installed), with homepage
+`https://github.com/4mp0/LinuxMonitoringSystem`, dependencies `webkit2gtk-4.1` and `gtk3`, and license
+`unknown`; `desktop-file-validate` passed. No license has been chosen.
+
+The package was extracted under `/tmp` staging and its desktop entry/icons were copied into a user-local
+XDG data directory. `gtk-launch SysWatch` launched the packaged binary as the current user. Startup and
+isolated XDG SQLite initialization were observed, with log and data directory modes `0700` and DB mode
+`0600`.
+This was not a system-wide installation or uninstallation test.
+
+On Hyprland, two staged package windows were reported at 671x756. The screenshot
+`/tmp/opencode/syswatch-pkg-qa-640/tiled-671.png` shows the icon-collapsed sidebar and
+Overview cards fitting without horizontal clipping after the 640 minimum-width change. This confirms
+only the tested 671x756 package case, not all display sizes. Previously passed smoke checks included
+CPU keyboard navigation with visible title focus and terminal Ctrl+grave/Escape plus safe
+stdout/stderr rendering. The Processes table has a UX follow-up: at 671px its horizontal-scroll hint
+is hidden at `sm`, while the table minimum width is 780px. Manual Processes/Storage refresh and
+terminal timeout behavior remain unverified.
+
+Debian/AppImage/RPM targets have not been built; `dpkg-deb`, `patchelf`, and other target-specific
+tools are unavailable in the current environment. No package is installed system-wide, and no GitHub
+release exists. These facts are release-validation evidence, not a claim that M8 is complete.
 
 ## 9. Verification
 
-Run `npm run check` for typecheck, frontend tests, Rust formatting, Clippy, and Rust tests. The
-latest command result and any blocker are recorded in [`progress.md`](../progress.md); do not infer
-release packaging validation from this check. Manual visual/keyboard QA is also tracked there.
+Run `npm run check` for typecheck, frontend tests, Rust formatting, Clippy, and Rust tests. The latest
+full result, before the configuration-only Tauri window `minWidth` adjustment, is green: 95 Vitest
+tests across 12 files, 53 Rust tests, typecheck clean, Rust fmt clean, and strict Clippy clean. The
+latest frontend build transformed 2,889 modules; the initial entry is
+277.55 kB (86.20 kB gzip), and charts are deferred to a 411.01 kB / 115.64 kB gzip lazy route chunk.
+
+A pacman staging/launcher smoke test was also performed after changing the window minimum width to
+640. At 671x756 on Hyprland, it verified startup, XDG SQLite initialization and file modes, `Ctrl+grave`
+terminal opening, Escape closing, safe stdout/stderr rendering, keyboard navigation to CPU with visible
+title focus, and live CPU data. Two staged package windows were reported at 671x756; the recaptured
+screenshot shows no horizontal clipping on Overview in this specific package/display case. It does not
+establish behavior at every size. No system-wide install/uninstall or release publication was verified.
+Processes/Storage refresh and terminal timeout behavior remain manual QA gaps. The Processes
+horizontal-scroll hint is also hidden at `sm` for a 780px-minimum-width table at the tested width.
+
+Implementation verification must be distinguished from packaging and release validation. The latest
+check and package smoke evidence are recorded in [`progress.md`](../progress.md); they do not establish
+that all targets build, all manual QA passes, or that a GitHub release/update flow works.
