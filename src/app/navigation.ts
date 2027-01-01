@@ -17,6 +17,7 @@ import {
   Server,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Thermometer,
   Waypoints,
@@ -30,6 +31,7 @@ export type RouteId =
   | "system.storage"
   | "system.processes"
   | "system.sensors"
+  | "system.guardian"
   | "network.interfaces"
   | "network.traffic"
   | "network.connections"
@@ -138,6 +140,14 @@ export const NAVIGATION: NavSection[] = [
         milestone: "M7",
         available: true,
         summary: "Hardware temperatures and fan speeds discovered through hwmon.",
+      },
+      {
+        id: "system.guardian",
+        label: "RAM Guardian",
+        icon: ShieldAlert,
+        milestone: "M7",
+        available: true,
+        summary: "Background RAM watchdog with spoken alerts and one-click stop for memory-hungry servers.",
       },
     ],
   },

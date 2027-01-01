@@ -38,6 +38,7 @@ describe("navigation model", () => {
       "Storage",
       "Processes",
       "Sensors",
+      "RAM Guardian",
       "Interfaces",
       "Traffic",
       "Connections",
@@ -55,8 +56,8 @@ describe("navigation model", () => {
     ]);
   });
 
-  it("defines 20 routes in uniquely identified sections", () => {
-    expect(allItems()).toHaveLength(20);
+  it("defines 21 routes in uniquely identified sections", () => {
+    expect(allItems()).toHaveLength(21);
     const sectionIds = NAVIGATION.map((section) => section.id);
     expect(new Set(sectionIds).size).toBe(sectionIds.length);
     for (const item of allItems().map(({ item }) => item)) {
@@ -75,6 +76,7 @@ describe("navigation model", () => {
       "system.storage",
       "system.processes",
       "system.sensors",
+      "system.guardian",
       "network.interfaces",
       "network.traffic",
       "network.connections",

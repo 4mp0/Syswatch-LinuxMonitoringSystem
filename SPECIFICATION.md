@@ -10,11 +10,13 @@
 - **Project Status:** Specification with implementation status notes
 - **Version:** 0.1.0
 
-> **Status note (2026-12-22):** The M1–M7 feature implementations described below are present,
-> with limitations called out in the milestone table and relevant sections. M8 release packaging is
-> not validated: bundle targets are configured, but a full bundled build, package installation, and
-> GitHub release have not been verified. No license has been selected. The latest local check result
-> and other open work are recorded in [`progress.md`](./progress.md).
+> **Status note (2027-01-01):** The M1–M7 feature implementations described below are present,
+> including the RAM Guardian background memory watchdog with opt-in TTS warnings and confirmed
+> background-server stop. Limitations are called out in the milestone table and relevant sections.
+> M8 release packaging is not fully validated: bundle targets are configured and partial pacman
+> staging evidence exists, but system-wide package installation and a GitHub release have not been
+> verified. No license has been selected. The latest local check result and other open work are
+> recorded in [`progress.md`](./progress.md).
 >
 > This document mixes target requirements with implemented behavior. Requirements are not proof
 > that a feature is implemented; consult the status annotations and
@@ -52,7 +54,8 @@ The application should be lightweight, modular, extensible, and capable of opera
 - Separation of concerns.
 - Minimal resource consumption.
 - Secure operating-system integration.
-- Read-only monitoring by default.
+- Read-only monitoring by default, with explicit user-confirmed process stop in the opt-in RAM
+  Guardian as the narrow exception.
 - Extensible monitoring modules.
 - Reliable error handling.
 - Cross-distribution compatibility where practical.
@@ -243,7 +246,10 @@ Features:
 - Parent process information where available.
 - Process sorting and filtering.
 
-Process termination should not be implemented in the initial release.
+Automatic process termination is not implemented. **Current implementation exception:** the opt-in
+RAM Guardian allows the user to confirm and stop a recognized user-owned background dev server or
+database with SIGTERM; it re-verifies PID, process name, classification, and ownership and never
+kills automatically (see the RAM Guardian section below).
 
 #### Storage Monitoring
 
@@ -275,6 +281,33 @@ Hardware monitoring must gracefully handle unsupported devices.
 critical thresholds from `/sys/class/hwmon` on demand. It does not collect fan speeds, GPU-specific
 metrics, or create persistent sensor history. An empty sensor list is shown when hwmon is absent or
 unreadable.
+
+#### RAM Guardian and TTS warnings
+
+**Current implementation:** an opt-in background guardian evaluates cached system memory every two
+seconds against configurable thresholds (defaults: warning 85%, critical 95%). Every ten seconds, or
+immediately after settings/stop actions, it refreshes process and listening-port metadata and lists
+recognized background dev servers, databases, containers, web servers, and AI runtimes sorted by
+RAM with PID, category, memory use, ports, and stoppability. Detection is name-based because sysinfo
+process snapshots do not include full command lines.
+
+Optional TTS warnings are disabled by default. When enabled, Rust resolves a custom voice command
+first, otherwise `spd-say`, `espeak-ng`, `espeak`, or `festival` from `PATH`. Auto-detected
+espeak engines use clear defaults (`en-us`, 140 wpm, lower pitch, 40 ms word gaps, boosted
+amplitude) so each word is distinct; slower rates are clearer. Custom commands are split into
+argv without a shell; `{text}` is replaced when present, otherwise the warning is appended as the
+final argument. Warnings fire on entering/changing severity and repeat at most once per cooldown
+while elevated (default 300 seconds, range 10–86400); recovery resets dedup state. Speech
+failures/timeouts are surfaced in status rather than blocking monitoring. The RAM Guardian page
+shows live status, severity, memory, TTS state, last message/error, and culprits with an inline
+confirmed Stop action; Settings provides the guardian/TTS form and Test Voice button. Preferences
+are validated in Rust and stored in `app_settings` under `guardian.settings`.
+
+The only process-control action is the confirmed Stop button, which sends SIGTERM via `libc::kill`
+after re-reading `/proc/<pid>/comm` and `/proc/<pid>/status`. It refuses PID ≤ 1, SysWatch itself,
+its parent process, names that do not match the displayed culprit, names outside the recognized
+server/database list, and processes not owned by the current user. No automatic termination is
+performed.
 
 ---
 
@@ -514,10 +547,11 @@ Do not execute privileged commands without explicit user authorization.
 - Excessive latency.
 - Network interface errors.
 
-**Current implementation:** only high CPU and memory usage generate persisted alerts. Disk,
-temperature, network, packet-loss, and latency alert categories remain design targets. Alert
-thresholds are deterministic; repeated same-severity samples are deduplicated until recovery and
-acknowledgement state is persisted.
+**Current implementation:** only high CPU and memory usage generate persisted alerts. RAM Guardian
+voice warnings use their own warning/critical thresholds and cooldown state and do not write
+additional persisted alert rows. Disk, temperature, network, packet-loss, and latency alert
+categories remain design targets. Alert thresholds are deterministic; repeated same-severity
+samples are deduplicated until recovery and acknowledgement state is persisted.
 
 ### 8.2 Alert Properties
 
@@ -562,7 +596,8 @@ CPU/memory rows are persisted every successful system sample once SQLite is read
 sampler remains at a fixed one-second cadence. Disk details refresh about every ten seconds and
 metrics/alert retention cleanup runs hourly regardless of the selected system cadence. Network
 history, disk readings, process rows, and sensor values are not persisted. Sensors are collected on
-request rather than periodically. See
+request rather than periodically. RAM Guardian evaluates memory every two seconds and refreshes
+culprit processes/listening ports about every ten seconds. See
 [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) for exact live and persistence behavior.
 
 Use asynchronous background tasks and avoid blocking the UI thread.
@@ -616,7 +651,8 @@ CREATE TABLE app_settings (
 The app stores `syswatch.db` below its XDG data directory, enables SQLite WAL mode, and on Unix
 creates the data directory/file with permissions `0700`/`0600`. The persisted metrics row contains
 CPU and memory percentages only: disk, network, process, and sensor history are not currently
-stored. The analytics settings object is JSON stored at key `analytics.settings`.
+stored. The analytics settings object is JSON stored at key `analytics.settings`; RAM Guardian
+settings are JSON stored at key `guardian.settings`.
 
 ### 10.2 Current persistence and analytics behavior
 
@@ -632,9 +668,11 @@ stored. The analytics settings object is JSON stored at key `analytics.settings`
   deduplication state is in memory and resets on application restart.
 - Alerts can be acknowledged; the acknowledged flag is persisted.
 - Settings persisted include collection interval, retention days, CPU/memory thresholds, and log
-  level. The interval controls CPU/memory sampling; the network sampler remains at one second, disk
-  details refresh about every ten seconds, and metrics/alert cleanup remains hourly. Saving log level
-  reloads the active tracing filter without restarting the logger.
+  level. RAM Guardian preferences (enabled, TTS enabled, warning/critical percent, cooldown seconds,
+  optional voice command) are validated and stored separately under `guardian.settings`. The interval
+  controls CPU/memory sampling; the network sampler remains at one second, disk details refresh
+  about every ten seconds, and metrics/alert cleanup remains hourly. Saving log level reloads the
+  active tracing filter without restarting the logger.
 - Database operations use prepared SQL queries. Startup/database failures are reported through
   logs/IPC errors rather than crashing the live monitor.
 
@@ -662,6 +700,11 @@ Design requirements:
 - Clear error and loading states.
 - Accessible controls.
 
+**Current implementation:** the Tauri app installs a system tray icon with **Show SysWatch** and
+**Quit SysWatch** actions. Closing the main window hides it to the tray (only when tray setup
+succeeded) so background collectors and the RAM Guardian continue running; tray **Quit** exits
+the process. Left-clicking the icon restores the window where the desktop tray supports clicks.
+
 ### 11.2 Navigation
 
 Suggested sidebar:
@@ -676,6 +719,7 @@ System
   Storage
   Processes
   Sensors
+  RAM Guardian
 
 Network
   Interfaces
@@ -857,6 +901,11 @@ confused with a narrow utility allowlist. The terminal request waits with a 30-s
 neither that timeout nor the frontend Interrupt action signals/terminates the child process. Do not
 expose this command to untrusted content or describe it as a sandbox.
 
+The RAM Guardian's stop action is a second narrow exception: it only sends SIGTERM to recognized
+user-owned background server/database processes after re-verifying PID protections, `/proc/<pid>/comm`
+name, classification, and ownership, and is only triggered by explicit user confirmation. Guardian
+voice commands execute directly as argv without a shell (including user-provided custom commands).
+
 Diagnostic and monitoring integrations should continue to use explicit Rust command
 implementations, validate user-supplied arguments, and avoid shell execution outside this documented
 terminal exception.
@@ -888,7 +937,7 @@ Do not attempt to implement the entire system simultaneously.
 | M4 Network Diagnostics | Implemented feature set |
 | M5 Connection and Security Visibility | Implemented feature set; NetworkManager D-Bus integration is not implemented |
 | M6 Database and Analytics | Implemented CPU/memory persistence, retention, alerts, history, and settings; saved interval and log level apply to live services |
-| M7 Hardware and Optimization | Temperature discovery/display implemented; fan-speed collection and profiling are not implemented |
+| M7 Hardware and Optimization | Temperature discovery/display and RAM Guardian implemented; fan-speed collection and profiling are not implemented |
 | M8 Packaging and Release | **Open:** bundle targets are configured, but full bundling, installation, and release validation are unverified; license choice remains open |
 
 “Implemented feature set” describes code presence, not a claim that every target requirement or

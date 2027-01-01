@@ -12,6 +12,9 @@ pub enum AppError {
     /// The network collector or its shared state failed.
     #[error("network monitoring failed: {0}")]
     Network(String),
+    /// The RAM guardian, TTS or background-server control failed.
+    #[error("RAM guardian failed: {0}")]
+    Guardian(String),
 }
 
 impl AppError {
@@ -21,6 +24,7 @@ impl AppError {
             AppError::SystemInfo(_) => "system_info_error",
             AppError::Monitoring(_) => "monitoring_error",
             AppError::Network(_) => "network_error",
+            AppError::Guardian(_) => "guardian_error",
         }
     }
 }
@@ -68,6 +72,18 @@ mod tests {
         assert_eq!(
             value["message"],
             "system monitoring failed: collector unavailable"
+        );
+    }
+
+    #[test]
+    fn guardian_errors_have_a_distinct_code() {
+        let error = AppError::Guardian("no speech engine found".into());
+        let value = serde_json::to_value(&error).expect("serialises");
+
+        assert_eq!(value["code"], "guardian_error");
+        assert_eq!(
+            value["message"],
+            "RAM guardian failed: no speech engine found"
         );
     }
 

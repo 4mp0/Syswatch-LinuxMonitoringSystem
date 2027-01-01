@@ -1,18 +1,21 @@
 # Progress
 
-Last updated: 2026-12-22
+Last updated: 2027-01-01
 
 ## Current status
 
 - Milestones 1–7 have feature implementations. M8 release packaging has partial pacman evidence;
   package-target coverage, system-wide installation/uninstallation, license choice, and release
   publication remain open.
-- Latest full source check before the Tauri window `minWidth` configuration-only adjustment:
-  `npm run check` passed with TypeScript clean, 95 Vitest tests across 12 files, 53 Rust tests,
-  Rust fmt clean, and strict Clippy clean.
-- Latest frontend build: 2,889 modules transformed. The initial entry is 277.55 kB (86.20 kB gzip);
-  charts are deferred to a lazy route chunk of 411.01 kB (115.64 kB gzip). The old initial-bundle
-  warning is stale because route-level lazy loading has split the chart/routes from the initial entry.
+- Latest source checks after adding RAM Guardian: TypeScript clean, 99 Vitest tests across 12
+  files, 74 Rust tests, Rust fmt clean, and strict Clippy clean. The frontend build transformed
+  2,891 modules; the initial entry is 278.82 kB (86.55 kB gzip), with charts deferred to a lazy
+  route chunk of 411.01 kB (115.65 kB gzip). RAM Guardian automated tests cover settings validation,
+  TTS engine detection/argv construction and success/failure invocation with fake binaries,
+  culprit classification/sorting/ports, severity/message logic, status updates, and the guarded
+  SIGTERM path using a spawned fake `node`.
+- Existing pacman package/staging evidence was gathered before RAM Guardian was added and has not
+  been re-run on a package containing it.
 
 ## Verified release evidence
 
@@ -58,10 +61,31 @@ Last updated: 2026-12-22
   - Context: package smoke verified the Overview without horizontal clipping at 671x756 only, plus
     terminal open/close and safe output rendering, CPU navigation/focus, and live CPU data. At 671px,
     the Processes table's horizontal-scroll hint is hidden at `sm` even though the table minimum width
-    is 780px. Processes/Storage refresh and terminal timeout behavior remain unverified.
+    is 780px. Processes/Storage refresh and terminal timeout behavior remain unverified. The package
+    smoke also predates RAM Guardian.
   - Next step: adjust the Processes hint breakpoint/visibility so it remains available when the table
     overflows, then manually verify Processes/Storage refresh and terminal timeout/long-running-command
-    behavior. Test additional display sizes before making broader responsive-layout claims.
+    behavior. Re-run package/launcher smoke on a build containing RAM Guardian. Test additional
+    display sizes before making broader responsive-layout claims.
+
+- [ ] **[medium] Manually verify RAM Guardian live TTS and stop behavior**
+  - Context: `espeak-ng` is installed and the app's built-in clear defaults synthesize speech
+    successfully in the runtime environment, but warning/critical/cooldown announcements and audio
+    clarity have not been audibly verified. Automated tests cover engine detection/command building
+    and success/failure invocation with fake executables, UI save/test/confirm flows, culprit
+    detection, and guarded SIGTERM against a spawned fake `node`.
+  - Next step: exercise warning/critical/cooldown announcements, custom `{text}` commands, and the
+    confirmed Stop button against a real dev server/database on the desktop build. Also verify
+    recovery resets speech deduplication and check TTS behavior when no engine is present.
+  - Blocker: live audible/desktop interaction is still a manual QA gap.
+
+- [ ] **[medium] Manually verify tray interactions**
+  - Context: the tray is configured with Show SysWatch / Quit SysWatch and close-to-tray behavior,
+    and the app starts with the tray icon built, but clicking the tray menu/window close button was
+    not manually exercised.
+  - Next step: on a desktop with a system tray host, verify closing the window hides it while
+    monitoring continues, Show restores it, left-click restore works where supported, and Quit exits
+    the process. Also test the fallback where tray initialization fails.
 
 - [ ] **[medium] Implement and verify end-to-end update checking**
   - Context: the Rust `check_for_updates` service queries
@@ -86,10 +110,24 @@ Last updated: 2026-12-22
 - Terminal timeout and Interrupt behavior remain unverified as manual runtime behavior: the implementation
   stops waiting after 30 seconds and Interrupt stops waiting rather than signaling the child.
 - A staging smoke test is not package installation or uninstallation validation.
+- RAM Guardian real audio output has not been audibly verified; `espeak-ng` invocation succeeds
+  in the runtime environment, and automated tests cover command building, guarded SIGTERM, and UI
+  flows. Live desktop stop/TTS behavior, tray interactions, and post-feature packaging remain manual
+  QA gaps.
 - A green source check is not evidence that all release targets, manual QA, or update checking passed.
 
 ## Completed recently
 
+- System tray added: closing the main window hides SysWatch so background monitoring and the RAM
+  Guardian keep running; tray menu provides Show SysWatch and Quit SysWatch (explicit quit), with
+  left-click restore where supported. If tray initialization fails, closing the window exits
+  normally.
+- RAM Guardian added: opt-in background memory watchdog with persisted settings, live `guardian-status`
+  updates and page, culprit detection for dev servers/databases/containers/web servers/AI runtimes
+  with ports, opt-in auto-detected/custom TTS warnings with cooldown/recovery dedup and voice test,
+  plus a confirmed one-click SIGTERM stop path with PID/name/classification/ownership safeguards.
+  Documentation now describes the narrow process-control exception instead of claiming no process
+  termination exists.
 - M6 analytics stores successful CPU/memory samples, validates settings, downsamples persisted history,
   applies retention, persists threshold transitions, and acknowledges alerts.
 - The frontend now lazy-loads route pages and defers chart code to route chunks; the initial frontend

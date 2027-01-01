@@ -26,6 +26,9 @@ const ProcessesPage = lazy(() =>
 const SensorsPage = lazy(() =>
   import("./pages/system/SensorsPage").then(({ SensorsPage }) => ({ default: SensorsPage })),
 );
+const GuardianPage = lazy(() =>
+  import("./pages/system/GuardianPage").then(({ GuardianPage }) => ({ default: GuardianPage })),
+);
 const InterfacesPage = lazy(() =>
   import("./pages/network/InterfacesPage").then(({ InterfacesPage }) => ({ default: InterfacesPage })),
 );
@@ -104,6 +107,8 @@ function RouteContent({ route }: { route: ReturnType<typeof useAppStore.getState
       return <ProcessesPage />;
     case "system.sensors":
       return <SensorsPage />;
+    case "system.guardian":
+      return <GuardianPage />;
     case "network.interfaces":
       return <InterfacesPage />;
     case "network.traffic":

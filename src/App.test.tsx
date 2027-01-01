@@ -7,6 +7,8 @@ import type {
   AppInfo,
   AppSettings,
   DisksSnapshot,
+  GuardianSettings,
+  GuardianStatus,
   HealthStatus,
   MetricsHistory,
   NetworkHistory,
@@ -37,6 +39,11 @@ const getAnalyticsSettings = vi.fn().mockResolvedValue({
   logLevel: "info",
 });
 const saveAnalyticsSettings = vi.fn((settings: AppSettings) => Promise.resolve(settings));
+const getGuardianStatus = vi.fn<() => Promise<GuardianStatus>>();
+const getGuardianSettings = vi.fn<() => Promise<GuardianSettings>>();
+const saveGuardianSettings = vi.fn((settings: GuardianSettings) => Promise.resolve(settings));
+const previewGuardianVoice = vi.fn((_settings: GuardianSettings) => Promise.resolve("espeak-ng"));
+const stopGuardianCulprit = vi.fn((_pid: number, _expectedName: string) => Promise.resolve(true));
 const listen = vi.fn();
 const unlisten = vi.fn();
 
@@ -55,6 +62,11 @@ vi.mock("./services/backend", () => ({
   acknowledgeAlert: (id: number) => acknowledgeAlert(id),
   getAnalyticsSettings: () => getAnalyticsSettings(),
   saveAnalyticsSettings: (settings: AppSettings) => saveAnalyticsSettings(settings),
+  getGuardianStatus: () => getGuardianStatus(),
+  getGuardianSettings: () => getGuardianSettings(),
+  saveGuardianSettings: (settings: GuardianSettings) => saveGuardianSettings(settings),
+  previewGuardianVoice: (settings: GuardianSettings) => previewGuardianVoice(settings),
+  stopGuardianCulprit: (pid: number, expectedName: string) => stopGuardianCulprit(pid, expectedName),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -247,6 +259,45 @@ const sampleNetworkHistory: NetworkHistory = {
   uploadBytesPerSecond: [{ timestampMs: 1_699_999_999_000, value: 512 }],
 };
 
+const sampleGuardianSettings: GuardianSettings = {
+  enabled: true,
+  ttsEnabled: false,
+  warningPercent: 85,
+  criticalPercent: 95,
+  cooldownSecs: 300,
+  voiceCommand: "",
+};
+
+const sampleGuardianStatus: GuardianStatus = {
+  enabled: true,
+  ttsEnabled: true,
+  ttsAvailable: true,
+  ttsEngine: "espeak-ng",
+  voiceCommand: "",
+  severity: "warning",
+  memoryUsedPercent: 88.5,
+  memoryUsedBytes: 14 * GiB,
+  memoryTotalBytes: 16 * GiB,
+  warningPercent: 85,
+  criticalPercent: 95,
+  cooldownSecs: 300,
+  culprits: [
+    {
+      pid: 4321,
+      name: "node",
+      memoryBytes: 1536 * 1024 ** 2,
+      memoryPercent: 9.4,
+      category: "dev-server",
+      ports: [3000],
+      canStop: true,
+    },
+  ],
+  lastSpokenAtMs: 1_700_000_000_000,
+  lastMessage: "Memory warning. Memory usage is 89 percent.",
+  lastError: null,
+  updatedAtMs: 1_700_000_000_000,
+};
+
 let container: HTMLDivElement;
 let root: Root | null = null;
 
@@ -324,6 +375,11 @@ beforeEach(() => {
     logLevel: "info",
   });
   saveAnalyticsSettings.mockImplementation((settings) => Promise.resolve(settings));
+  getGuardianStatus.mockResolvedValue(sampleGuardianStatus);
+  getGuardianSettings.mockResolvedValue(sampleGuardianSettings);
+  saveGuardianSettings.mockImplementation((settings) => Promise.resolve(settings));
+  previewGuardianVoice.mockResolvedValue("espeak-ng");
+  stopGuardianCulprit.mockResolvedValue(true);
   listen.mockResolvedValue(unlisten);
 });
 
@@ -623,8 +679,55 @@ describe("App shell", () => {
     await clickButton("Settings");
     expect(container.textContent).toContain("Application Settings");
     expect(container.textContent).toContain("Collection & Retention");
+    expect(container.textContent).toContain("RAM Guardian & Voice");
     await clickButton("Alerts");
     expect(container.textContent).toContain("System Alerts");
+  });
+
+  it("saves RAM Guardian settings and previews the configured voice", async () => {
+    await renderApp();
+    await clickButton("Settings");
+
+    const ttsToggle = container.querySelector<HTMLInputElement>("#guardian-tts-enabled");
+    expect(ttsToggle).not.toBeNull();
+    await act(async () => {
+      ttsToggle?.click();
+    });
+    expect(ttsToggle?.checked).toBe(true);
+
+    await clickButton("Test voice");
+    expect(previewGuardianVoice).toHaveBeenCalledWith({
+      ...sampleGuardianSettings,
+      ttsEnabled: true,
+    });
+    expect(container.textContent).toContain("Voice test sent via espeak-ng.");
+
+    await clickButton("Save RAM Guardian Settings");
+    expect(saveGuardianSettings).toHaveBeenCalledWith({
+      ...sampleGuardianSettings,
+      ttsEnabled: true,
+    });
+    expect(container.textContent).toContain("RAM guardian settings saved successfully.");
+  });
+
+  it("renders the RAM Guardian page and confirms before stopping a culprit", async () => {
+    await renderApp();
+    await clickButton("RAM Guardian");
+
+    expect(container.querySelector("h1")?.textContent).toBe("RAM Guardian");
+    let text = container.textContent ?? "";
+    expect(text).toContain("88.5%");
+    expect(text).toContain("Voice warnings are on via espeak-ng");
+    expect(text).toContain("node");
+    expect(text).toContain("PID 4321");
+    expect(text).toContain("3000");
+
+    await clickButton("Stop server");
+    expect(stopGuardianCulprit).not.toHaveBeenCalled();
+    await clickButton("Confirm stop");
+    expect(stopGuardianCulprit).toHaveBeenCalledWith(4321, "node");
+    text = container.textContent ?? "";
+    expect(text).toContain("SIGTERM sent to node (PID 4321)");
   });
 
   it("shows an error banner when the backend fails and recovers on retry", async () => {

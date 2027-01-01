@@ -17,12 +17,14 @@ IPC. There is no separate backend server or privileged helper. SQLite is local p
 ┌──────────────────────────── SysWatch process ────────────────────────────┐
 │ WebView (React + TypeScript)                                              │
 │  Overview, System, Network, Diagnostics, Security, Analytics, Settings    │
+│  RAM Guardian (background memory watchdog + opt-in TTS warnings)         │
 │  Zustand stores / page state ── typed services ── Tauri invoke + events   │
 │                                      │                                    │
-│ Tauri IPC (commands; system-metrics and network-metrics events)           │
+│ Tauri IPC (commands; system-metrics, network-metrics, guardian-status)    │
 │                                      ▼                                    │
 │ Rust core (src-tauri/src)                                                 │
 │  commands/  monitoring/  networking/  diagnostics/  security/             │
+│  guardian/ (memory watchdog, culprit detection, TTS, guarded SIGTERM)     │
 │  database/ (SQLx + SQLite)  config/  services/  models/  errors/          │
 │  embedded terminal command (explicit user-submitted shell command)        │
 │                                      │                                    │
@@ -30,10 +32,11 @@ IPC. There is no separate backend server or privileged helper. SQLite is local p
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-All 20 sidebar destinations have implementations in the current frontend. The backend has separate
-system and network samplers; diagnostics, socket/routing/firewall inspection, sensors, analytics,
-settings, update checking, and terminal execution are invoked on demand or from their associated
-page. See [`src/app/navigation.ts`](../src/app/navigation.ts) for route availability.
+All 21 sidebar destinations have implementations in the current frontend. The backend has separate
+system and network samplers plus a background RAM Guardian task; diagnostics,
+socket/routing/firewall inspection, sensors, guardian settings/stop actions, analytics, settings,
+update checking, and terminal execution are invoked on demand or from their associated page. See
+[`src/app/navigation.ts`](../src/app/navigation.ts) for route availability.
 
 ## 2. Startup and background work
 
@@ -46,17 +49,29 @@ page. See [`src/app/navigation.ts`](../src/app/navigation.ts) for route availabi
    log-directory permissions on Unix). A file-log setup failure is non-fatal.
 3. Tauri manages `AppState`, which owns shared system/network monitors, an optional SQLite pool,
    startup metadata, and the logging guard.
-4. The setup hook initializes SQLite and loads valid saved analytics settings before starting the
-   collectors. A SQLite startup failure is logged; database-backed commands are unavailable until a
-   pool is installed.
+4. The setup hook initializes SQLite, loads valid saved analytics settings and valid saved RAM
+   Guardian settings before starting the collectors. A SQLite startup failure is logged;
+   database-backed commands are unavailable until a pool is installed.
 5. The system collector warms up CPU usage, samples CPU/memory at the saved 1/2/5/10 second cadence,
    refreshes disk data about every ten seconds, persists CPU/memory history when the database is
    ready, evaluates CPU/memory thresholds, and emits `system-metrics`. Its lightweight scheduler
    checks for settings changes once per second.
-6. The network collector warms up counters, samples interfaces and traffic every second, retains a
+6. The RAM Guardian task ticks every two seconds, reads the monitor's cached memory metrics, and
+   refreshes process culprits plus listening ports about every ten seconds (or immediately after a
+   settings save/stop request). It evaluates warning/critical severity using its own persisted
+   thresholds, speaks transitions/cooldown reminders when TTS is enabled, stores the latest status,
+   and emits `guardian-status`.
+7. The network collector warms up counters, samples interfaces and traffic every second, retains a
    bounded two-minute in-memory traffic history, and emits `network-metrics`.
-7. At app mount the frontend bootstraps app metadata/health and subscribes to both metric feeds.
-   The process page requests process data on demand; the backend caches it for two seconds.
+8. The setup hook builds the system tray with **Show SysWatch** and **Quit SysWatch** menu items;
+   left-clicking the tray icon also restores the main window where supported. When tray creation
+   succeeds, closing the main window is intercepted and hides it instead of exiting, so collectors
+   and the RAM Guardian keep running. **Quit SysWatch** calls `app.exit(0)` and terminates the app
+   and background tasks. If tray creation fails, close events are not intercepted and the window
+   exits normally.
+9. At app mount the frontend bootstraps app metadata/health and subscribes to both metric feeds.
+   The process page requests process data on demand; the backend caches it for two seconds. The RAM
+   Guardian page fetches initial status and listens for `guardian-status`.
 
 ## 3. Backend modules
 
@@ -73,6 +88,8 @@ page. See [`src/app/navigation.ts`](../src/app/navigation.ts) for route availabi
 | `security::firewall` | Read-only `nft list ruleset` status inspection; rules may be inaccessible to an unprivileged user |
 | `database::{metrics,alerts,settings}` | SQLite history, alert rows/acknowledgement, and serialized app settings |
 | `commands::analytics` | Validates analytics settings and serves persisted history and alerts |
+| `guardian::{mod,culprits,tts}` | Background memory watchdog, heuristic culprit classification/port mapping, TTS engine resolution/invocation, and re-verified SIGTERM stop action |
+| `commands::guardian` | Guardian status/settings IPC, voice preview, and guarded culprit stop |
 | `commands::terminal` | Executes a user-entered command with `sh -c`; detects an OpenCode process via `pgrep` |
 | `services::update` | Queries the private GitHub repository's latest-release API without authentication; failures report no update. No frontend caller is currently connected, so this is not end-to-end update-check evidence |
 | `config`, `errors`, `models`, `services::state` | Runtime paths, serializable errors/contracts, shared state |
@@ -101,7 +118,7 @@ creates these tables:
 | --- | --- |
 | `metrics_history` | `timestamp_ms` primary key, `cpu_percent`, `memory_percent`; one row per successful one-second sample once SQLite is ready |
 | `alerts` | ID, title, severity, message, timestamp, acknowledgement flag |
-| `app_settings` | Key/value rows; analytics settings are JSON under `analytics.settings` |
+| `app_settings` | Key/value rows; analytics settings are JSON under `analytics.settings` and RAM Guardian settings under `guardian.settings` |
 
 This is the implemented schema. It does not currently store disk, network, process, or sensor
 history, and it differs from the broader proposed schema in [`SPECIFICATION.md`](../SPECIFICATION.md).
@@ -132,6 +149,32 @@ independent network sampler remains at one second, and disk details refresh abou
 regardless of the system cadence. Metrics and alert retention cleanup runs hourly regardless of the
 selected cadence. Saving log level reloads the active tracing filter without restarting the logger.
 
+### RAM Guardian and voice warnings
+
+RAM Guardian settings are separate from analytics settings and are validated in Rust: `enabled`
+(default true), `ttsEnabled` (default false), `warningPercent` (default 85, 1–99),
+`criticalPercent` (default 95, 1–100), `cooldownSecs` (default 300, 10–86400 whole seconds), and
+`voiceCommand` (empty for auto-detection, at most 200 characters with no NUL/newlines). Warning must
+be lower than critical. The guardian evaluates cached memory metrics every two seconds; it does not
+write duplicate persisted alerts.
+
+TTS resolves a custom command first, or scans `PATH` for `spd-say`, `espeak-ng`, `espeak`, then
+`festival`. Auto-detected `espeak-ng`/`espeak` use clear built-in defaults (`-v en-us -s 140 -p 42
+-P 45 -g 4 -a 160`: slower rate, lower pitch, word gaps, boosted amplitude). Custom commands are
+tokenized into argv without a shell; a `{text}` placeholder is replaced with the warning text,
+otherwise the text is appended as the final argument. Spoken warnings fire on entering
+warning/critical or when severity changes, then repeat no more frequent than the cooldown while
+elevated; recovery or disabling TTS resets the dedup state. Speech failures are stored in
+`lastError` without stopping the collectors. A 45-second speech timeout kills a hung engine.
+
+Culprits are classified heuristically from process names (sysinfo exposes names rather than command
+lines) into dev-server, database, container, AI-runtime, and web-server categories, sorted by memory
+use, limited to 12 entries in status, and annotated with listening ports from `ss` plus whether the
+process is user-owned and stoppable. The stop command re-reads `/proc/<pid>/comm` and
+`/proc/<pid>/status`: it refuses PID ≤ 1, SysWatch's PID, its parent PID, non-recognized names, name
+mismatches, and other users' processes, then sends `SIGTERM` with `libc::kill`. It never performs
+automatic termination.
+
 ## 5. IPC surface
 
 Commands are registered in `src-tauri/src/lib.rs`; frontend wrappers live in
@@ -145,22 +188,28 @@ Commands are registered in `src-tauri/src/lib.rs`; frontend wrappers live in
   `firewall_status`.
 - Analytics/settings: `get_alerts`, `get_analytics_history`, `acknowledge_alert_command`,
   `get_analytics_settings`, `save_analytics_settings`.
+- RAM Guardian: `get_guardian_status`, `get_guardian_settings`, `save_guardian_settings`,
+  `preview_guardian_voice`, `stop_guardian_culprit`.
 - Other: `execute_terminal_command`, `is_opencode_running`, `check_for_updates`.
 
 The `system-metrics` event publishes at the selected system cadence; `network-metrics` remains at
-one second. The separate analytics history API returns persisted CPU/memory data in grouped buckets;
-it is not the same as the 120-point in-memory live chart history.
+one second; `guardian-status` publishes after each guardian evaluation (about every two seconds)
+and whenever settings/stop actions trigger a refresh. The separate analytics history API returns
+persisted CPU/memory data in grouped buckets; it is not the same as the 120-point in-memory live
+chart history.
 
 ## 6. Frontend structure and state flow
 
-- `src/app/navigation.ts` is the route/sidebar definition (20 available routes). Route pages are lazy-loaded with `React.lazy`/`Suspense`; charts are therefore deferred to route chunks rather than part of the initial entry.
-- `src/pages/system/` contains CPU, Memory, Storage, Processes, and Sensors pages.
+- `src/app/navigation.ts` is the route/sidebar definition (21 available routes). Route pages are lazy-loaded with `React.lazy`/`Suspense`; charts are therefore deferred to route chunks rather than part of the initial entry.
+- `src/pages/system/` contains CPU, Memory, Storage, Processes, Sensors, and RAM Guardian pages.
 - `src/pages/network/` contains Interfaces, Traffic, Connections, and Routing pages.
 - `src/pages/diagnostics/` contains Ping, DNS, TCP, HTTP, and Tracepath pages.
 - `src/pages/security/` contains Listening Ports and Firewall; `src/pages/analytics/` contains
-  Alerts and persisted history; `SettingsPage.tsx` provides stored analytics preferences.
-- `src/hooks/` and `src/stores/` manage the live feeds and app/system/network state; typed IPC
-  wrappers and error normalization live in `src/services/`.
+  Alerts and persisted history; `SettingsPage.tsx` provides stored analytics preferences plus the
+  separate RAM Guardian/TTS settings form.
+- `src/hooks/` and `src/stores/` manage the live feeds (including `useGuardianStatus` and the
+  `guardian-status` listener) and app/system/network state; typed IPC wrappers and error
+  normalization live in `src/services/`.
 - `HistoryChart` presents the short in-memory CPU/memory series; `AnalyticsHistoryChart` presents
   the downsampled persisted history. Both include textual summaries for assistive technology.
 - The embedded terminal is a drawer toggled from the TopBar. It submits a command, displays captured
@@ -181,8 +230,11 @@ it is not the same as the 120-point in-memory live chart history.
 - Diagnostics and system commands use explicit Rust command implementations; user-provided
   diagnostic targets still cause outbound network activity. Firewall inspection is read-only and
   no firewall/network configuration changes are implemented.
-- No process termination, packet capture, intrusion detection/prevention, automatic firewall
-  modification, or NetworkManager D-Bus configuration support is implemented.
+- RAM Guardian is the narrow user-initiated process-control exception. It never auto-kills.
+  Speech commands run directly without a shell; the stop action only sends SIGTERM after verifying
+  PID protections, current `/proc/<pid>/comm` name, recognized server/database classification, and
+  matching current-user ownership. No packet capture, intrusion detection/prevention, automatic
+  firewall modification, or NetworkManager D-Bus configuration support is implemented.
 - Production CSP is defined in `src-tauri/tauri.conf.json`; there is a separate development CSP
   for the local Vite server.
 
@@ -217,14 +269,15 @@ release exists. These facts are release-validation evidence, not a claim that M8
 
 ## 9. Verification
 
-Run `npm run check` for typecheck, frontend tests, Rust formatting, Clippy, and Rust tests. The latest
-full result, before the configuration-only Tauri window `minWidth` adjustment, is green: 95 Vitest
-tests across 12 files, 53 Rust tests, typecheck clean, Rust fmt clean, and strict Clippy clean. The
-latest frontend build transformed 2,889 modules; the initial entry is
-277.55 kB (86.20 kB gzip), and charts are deferred to a 411.01 kB / 115.64 kB gzip lazy route chunk.
+Run `npm run check` for typecheck, frontend tests, Rust formatting, Clippy, and Rust tests. The
+latest source checks after adding RAM Guardian are green: 99 Vitest tests across 12 files, 74 Rust
+tests, typecheck clean, Rust fmt clean, and strict Clippy clean. The latest frontend build
+transformed 2,891 modules; the initial entry is 278.82 kB (86.55 kB gzip), and charts are deferred
+to a 411.01 kB / 115.65 kB gzip lazy route chunk. Existing package/staging evidence predates RAM
+Guardian and has not been re-run on a package containing it.
 
 A pacman staging/launcher smoke test was also performed after changing the window minimum width to
-640. At 671x756 on Hyprland, it verified startup, XDG SQLite initialization and file modes, `Ctrl+grave`
+640 (before RAM Guardian was added). At 671x756 on Hyprland, it verified startup, XDG SQLite initialization and file modes, `Ctrl+grave`
 terminal opening, Escape closing, safe stdout/stderr rendering, keyboard navigation to CPU with visible
 title focus, and live CPU data. Two staged package windows were reported at 671x756; the recaptured
 screenshot shows no horizontal clipping on Overview in this specific package/display case. It does not

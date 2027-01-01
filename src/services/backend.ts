@@ -8,6 +8,8 @@ import type {
   DnsResult,
   DisksSnapshot,
   FirewallStatus,
+  GuardianSettings,
+  GuardianStatus,
   HealthStatus,
   HttpResult,
   ListeningPortInfo,
@@ -155,4 +157,29 @@ export function getAnalyticsSettings(): Promise<AppSettings> {
 /** Persists validated analytics configuration. */
 export function saveAnalyticsSettings(settings: AppSettings): Promise<AppSettings> {
   return call<AppSettings>("save_analytics_settings", { settings });
+}
+
+/** Retrieves the latest memory guardian snapshot and detected background culprits. */
+export function getGuardianStatus(): Promise<GuardianStatus> {
+  return call<GuardianStatus>("get_guardian_status");
+}
+
+/** Retrieves persisted RAM guardian and voice warning preferences. */
+export function getGuardianSettings(): Promise<GuardianSettings> {
+  return call<GuardianSettings>("get_guardian_settings");
+}
+
+/** Persists validated RAM guardian preferences. */
+export function saveGuardianSettings(settings: GuardianSettings): Promise<GuardianSettings> {
+  return call<GuardianSettings>("save_guardian_settings", { settings });
+}
+
+/** Speaks a short sample through the configured or auto-detected TTS engine. */
+export function previewGuardianVoice(settings: GuardianSettings): Promise<string> {
+  return call<string>("preview_guardian_voice", { settings });
+}
+
+/** Sends SIGTERM to a recognized user-owned background server after re-verifying its identity. */
+export function stopGuardianCulprit(pid: number, expectedName: string): Promise<boolean> {
+  return call<boolean>("stop_guardian_culprit", { pid, expectedName });
 }

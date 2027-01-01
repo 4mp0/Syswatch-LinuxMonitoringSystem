@@ -1,6 +1,7 @@
 export type * from "./app";
 export type * from "./analytics";
 export type * from "./diagnostics";
+export type * from "./guardian";
 export type * from "./network";
 export type * from "./security";
 export type * from "./sensors";

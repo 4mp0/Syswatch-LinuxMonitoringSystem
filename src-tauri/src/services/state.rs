@@ -5,6 +5,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use sqlx::{Pool, Sqlite};
 
 use crate::config::AppConfig;
+use crate::guardian::Guardian;
 use crate::models::AppSettings;
 use crate::monitoring::Monitor;
 use crate::networking::NetworkMonitor;
@@ -17,6 +18,7 @@ pub struct AppState {
     log_directory: Option<PathBuf>,
     monitor: Arc<Monitor>,
     network_monitor: Arc<NetworkMonitor>,
+    guardian: Arc<Guardian>,
     database: Mutex<Option<Pool<Sqlite>>>,
     analytics_settings: RwLock<AppSettings>,
     /// Owns the tracing file writer and its reload handle.
@@ -48,6 +50,7 @@ impl AppState {
             log_directory,
             monitor,
             network_monitor,
+            guardian: Arc::new(Guardian::new()),
             database: Mutex::new(None),
             analytics_settings: RwLock::new(AppSettings::default()),
             _logging_guard: Mutex::new(Some(logging_guard)),
@@ -124,6 +127,11 @@ impl AppState {
     /// Shared network monitoring state and collector.
     pub fn network_monitor(&self) -> &NetworkMonitor {
         &self.network_monitor
+    }
+
+    /// Shared RAM guardian settings and latest status.
+    pub fn guardian(&self) -> Arc<Guardian> {
+        Arc::clone(&self.guardian)
     }
 }
 

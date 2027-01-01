@@ -1,6 +1,7 @@
 pub mod analytics;
 pub mod app;
 pub mod diagnostics;
+pub mod guardian;
 pub mod network;
 pub mod security;
 pub mod system;

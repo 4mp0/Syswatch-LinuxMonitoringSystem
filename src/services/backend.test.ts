@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppInfo, HealthStatus } from "../types";
+import type { AppInfo, GuardianSettings, HealthStatus } from "../types";
 
 const invoke = vi.fn();
 
@@ -13,6 +13,11 @@ import {
   getAlerts,
   acknowledgeAlert,
   saveAnalyticsSettings,
+  getGuardianStatus,
+  getGuardianSettings,
+  saveGuardianSettings,
+  previewGuardianVoice,
+  stopGuardianCulprit,
   getAppInfo,
   getHealth,
   getMetricsHistory,
@@ -155,6 +160,59 @@ describe("backend IPC wrapper", () => {
     await expect(getNetworkMetrics()).rejects.toMatchObject({
       code: "network_error",
       message: "cannot read /proc/net/dev",
+    });
+  });
+
+  it("invokes RAM guardian commands with their expected names and arguments", async () => {
+    const settings: GuardianSettings = {
+      enabled: true,
+      ttsEnabled: false,
+      warningPercent: 85,
+      criticalPercent: 95,
+      cooldownSecs: 300,
+      voiceCommand: "",
+    };
+
+    invoke.mockResolvedValueOnce({ severity: "ok" });
+    await expect(getGuardianStatus()).resolves.toEqual({ severity: "ok" });
+    expect(invoke).toHaveBeenLastCalledWith("get_guardian_status", undefined);
+
+    invoke.mockResolvedValueOnce(settings);
+    await expect(getGuardianSettings()).resolves.toEqual(settings);
+    expect(invoke).toHaveBeenLastCalledWith("get_guardian_settings", undefined);
+
+    invoke.mockResolvedValueOnce(settings);
+    await expect(saveGuardianSettings(settings)).resolves.toEqual(settings);
+    expect(invoke).toHaveBeenLastCalledWith("save_guardian_settings", { settings });
+
+    invoke.mockResolvedValueOnce("espeak-ng");
+    await expect(previewGuardianVoice(settings)).resolves.toBe("espeak-ng");
+    expect(invoke).toHaveBeenLastCalledWith("preview_guardian_voice", { settings });
+
+    invoke.mockResolvedValueOnce(true);
+    await expect(stopGuardianCulprit(4321, "node")).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith("stop_guardian_culprit", {
+      pid: 4321,
+      expectedName: "node",
+    });
+  });
+
+  it("normalizes guardian command errors with their structured code", async () => {
+    invoke.mockRejectedValue({
+      code: "guardian_error",
+      message: "RAM guardian failed: no speech engine found",
+    });
+
+    await expect(previewGuardianVoice({
+      enabled: true,
+      ttsEnabled: true,
+      warningPercent: 85,
+      criticalPercent: 95,
+      cooldownSecs: 300,
+      voiceCommand: "",
+    })).rejects.toMatchObject({
+      code: "guardian_error",
+      message: "RAM guardian failed: no speech engine found",
     });
   });
 });
